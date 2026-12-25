@@ -2865,59 +2865,155 @@ function renderInvoice(){
   نعتمد هنا على طباعة المتصفح للـ PDF بدلاً من تحويل DOM إلى Canvas.
   هذا يلغي سبب المشكلة السابقة: Canvas/PDF الأبيض في بعض المتصفحات.
 */
+function _invData(){
+  var rows=items.filter(function(i){return i.code;});
+  return {
+    rows:rows,
+    client:(document.getElementById("clientName")||{}).value||"",
+    phone:(document.getElementById("clientPhone")||{}).value||"",
+    no:invoiceNumber||"",
+    date:invoiceDisplayDate?formatDateFromValue(invoiceDisplayDate):formatDate(),
+    notes:(document.getElementById("notesInput")||{}).value||"",
+    subtotal:calculateSubtotal(),
+    discount:calculateDiscountAmount(),
+    discountPct:Number(discountPercent)||0,
+    total:calculateTotal(),
+    words:(function(){try{return amountToArabicWords(calculateTotal());}catch(e){return "";}})(),
+    shop:(function(){try{var e=document.querySelector(".inv-company");return (e&&e.textContent.trim())||"الأصيل للاستيراد الفوحات والمباخر";}catch(e){return "الأصيل للاستيراد الفوحات والمباخر";}})()
+  };
+}
+function _esc(v){return escapeHtml(v==null?"":String(v));}
+function _invoicePrintCss(){
+  return "@page{size:A4;margin:9mm}"+
+  "*{box-sizing:border-box}"+
+  "html,body{margin:0;padding:0;background:#fff}"+
+  "body{font-family:'Cairo','Noto Sans Arabic',Tahoma,sans-serif;color:#241f1a;-webkit-print-color-adjust:exact;print-color-adjust:exact}"+
+  ".sheet{min-height:100vh;display:flex;flex-direction:column}"+
+  ".hdr{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;border-bottom:2.5px solid #1c2b4a;padding-bottom:10px;margin-bottom:12px}"+
+  ".brand{min-width:0}"+
+  ".shop{font-size:20px;font-weight:800;color:#1c2b4a;line-height:1.35}"+
+  ".tag{display:inline-block;margin-top:4px;background:#c9822f;color:#fff;border-radius:999px;padding:3px 14px;font-size:12.5px;font-weight:800}"+
+  ".meta{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px;min-width:56%}"+
+  ".cell{background:#faf8f2;border:1px solid #e6ddca;border-radius:8px;padding:6px 9px}"+
+  ".cell span{display:block;font-size:10px;font-weight:700;color:#79706e;margin-bottom:1px}"+
+  ".cell b{display:block;font-size:12.5px;font-weight:800;color:#1c2b4a;overflow-wrap:anywhere}"+
+  ".tbl{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}"+
+  ".w-idx{width:7%}.w-item{width:52%}.w-qty{width:9%}.w-price{width:15%}.w-total{width:17%}"+
+  ".tbl thead th{background:#1c2b4a;color:#fff;font-size:11.5px;font-weight:800;padding:8px 6px;text-align:right}"+
+  ".tbl tbody td{border-bottom:1px solid #eae5da;padding:9px 6px;vertical-align:middle}"+
+  ".tbl tbody tr:nth-child(even){background:#fbf9f4}"+
+  ".c-idx{color:#9a9187;font-weight:700;text-align:center}"+
+  ".c-item{text-align:right}"+
+  ".it{display:flex;gap:8px;align-items:flex-start}"+
+  ".thumb{width:34px;height:34px;object-fit:cover;border-radius:6px;background:#f3efe4;flex:0 0 auto}"+
+  ".it-txt{min-width:0}"+
+  ".it-code{font-size:10.5px;font-weight:800;color:#9c5a28;letter-spacing:.2px}"+
+  ".it-name{font-size:13px;font-weight:800;color:#241f1a;line-height:1.45;overflow-wrap:anywhere}"+
+  ".it-note{font-size:11px;font-weight:700;color:#8a5a00;background:#fff7e8;border-radius:6px;padding:2px 7px;margin-top:3px;display:inline-block;line-height:1.5;overflow-wrap:anywhere}"+
+  ".c-num{text-align:center;font-weight:700;white-space:nowrap}"+
+  ".c-total{font-weight:800;color:#1c2b4a}"+
+  ".sum{margin-top:10px;margin-left:auto;width:52%;border:1px solid #e6ddca;border-radius:10px;overflow:hidden}"+
+  ".sum .row{display:flex;justify-content:space-between;gap:10px;padding:6px 12px;font-size:12px;font-weight:700;border-bottom:1px solid #f0ece3}"+
+  ".sum .row:last-child{border-bottom:0}"+
+  ".sum .row span{color:#79706e}"+
+  ".sum .grand{background:#1c2b4a;color:#fff;font-size:13.5px;font-weight:800}"+
+  ".sum .grand span{color:#e9e2d4}"+
+  ".words{margin-top:8px;font-size:11.5px;font-weight:700;color:#79706e}"+
+  ".inv-notes{margin-top:8px;background:#fff7e8;border:1px solid #efd39b;border-radius:8px;padding:8px 11px;font-size:11.5px;font-weight:700;color:#76511a;line-height:1.7}"+
+  ".ftr{margin-top:auto;padding-top:14px;border-top:1px solid #e6ddca;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#79706e;font-weight:700}"+
+  ".ftr .thanks{font-size:12px;font-weight:800;color:#1c2b4a}";
+}
+function _invoiceSheetHtml(){
+  var d=_invData();
+  var rows=d.rows.map(function(it,idx){
+    var img=it.image?'<img class="thumb" src="'+_esc(it.image)+'" alt="">':'';
+    var note=String(it.notes||"").trim();
+    return '<tr><td class="c-idx">'+(idx+1)+'</td><td class="c-item"><div class="it">'+img+
+      '<div class="it-txt"><div class="it-code">'+_esc(it.code||"—")+'</div>'+
+      '<div class="it-name">'+_esc(it.name||"—")+'</div>'+
+      (note?'<div class="it-note">'+_esc(note)+'</div>':'')+
+      '</div></div></td>'+
+      '<td class="c-num">'+_esc(Number(it.qty)||0)+'</td>'+
+      '<td class="c-num">'+_esc(formatMoney(it.price))+'</td>'+
+      '<td class="c-num c-total">'+_esc(formatMoney(calculateItemTotal(it)))+'</td></tr>';
+  }).join("");
+  return '<div class="sheet">'+
+  '<header class="hdr"><div class="brand"><div class="shop">'+_esc(d.shop)+'</div><div class="tag">فاتورة</div></div>'+
+  '<div class="meta">'+
+    '<div class="cell"><span>العميل</span><b>'+_esc(d.client||"—")+'</b></div>'+
+    '<div class="cell"><span>رقم العميل</span><b dir="ltr">'+_esc(d.phone||"—")+'</b></div>'+
+    '<div class="cell"><span>رقم الفاتورة</span><b>'+_esc(d.no||"—")+'</b></div>'+
+    '<div class="cell"><span>التاريخ</span><b>'+_esc(d.date)+'</b></div>'+
+  '</div></header>'+
+  '<table class="tbl"><colgroup><col class="w-idx"><col class="w-item"><col class="w-qty"><col class="w-price"><col class="w-total"></colgroup>'+
+  '<thead><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>'+
+  '<tbody>'+rows+'</tbody></table>'+
+  '<div class="sum">'+
+    '<div class="row"><span>الإجمالي قبل الخصم</span><b>'+_esc(formatMoney(d.subtotal))+'</b></div>'+
+    '<div class="row"><span>نسبة الخصم</span><b>'+_esc(d.discountPct)+'%</b></div>'+
+    '<div class="row grand"><span>الإجمالي الكلي</span><b>'+_esc(formatMoney(d.total))+'</b></div>'+
+  '</div>'+
+  (d.words?'<div class="words">المبلغ كتابةً: '+_esc(d.words)+'</div>':'')+
+  (d.notes?'<div class="inv-notes"><b>ملاحظات:</b> '+_esc(d.notes)+'</div>':'')+
+  '<footer class="ftr"><div class="thanks">شكراً لتعاملكم معنا</div><div>'+_esc(d.shop)+'</div></footer>'+
+  '</div>';
+}
+function buildInvoicePrintHtml(){
+  return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">'+
+  '<title>'+_esc(getInvoiceFileBaseName())+'</title>'+
+  '<link rel="preconnect" href="https://fonts.googleapis.com">'+
+  '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'+
+  '<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">'+
+  '<style>'+_invoicePrintCss()+'</style></head><body>'+_invoiceSheetHtml()+'</body></html>';
+}
+function mountPrintSheet(){
+  var old=document.getElementById("__printSheet");if(old)old.remove();
+  var wrap=document.createElement("div");
+  wrap.id="__printSheet";
+  wrap.setAttribute("dir","rtl");
+  wrap.style.cssText="position:fixed;top:0;left:-10000px;width:794px;background:#fff;z-index:-1";
+  var st=document.createElement("style");st.textContent=_invoicePrintCss();wrap.appendChild(st);
+  var inner=document.createElement("div");inner.innerHTML=_invoiceSheetHtml();wrap.appendChild(inner);
+  document.body.appendChild(wrap);
+  return wrap;
+}
 function preparePrintInvoice(){
-  renderInvoice();
-  const source = document.getElementById("invoicePreview");
-  if(!source) throw new Error("لم يتم العثور على معاينة الفاتورة");
-
-  const printWindow = window.open("", "_blank", "width=430,height=900");
+  var d=_invData();
+  if(!d.rows.length) throw new Error("أضف صنف واحد على الأقل قبل تصدير الفاتورة");
+  var printWindow=window.open("", "_blank", "width=900,height=1200");
   if(!printWindow) throw new Error("تم حظر نافذة الطباعة");
-
-  const styles = Array.from(document.querySelectorAll("style"))
-    .map(s => s.textContent)
-    .join("\n");
-
   printWindow.document.open();
-  printWindow.document.write(`<!doctype html><html lang="ar" dir="rtl"><head>
-    <meta charset="UTF-8">
-    <title>${getInvoiceFileBaseName()}</title>
-    <style>
-      ${styles}
-      @page{size:A4;margin:8mm}
-      html,body{margin:0!important;padding:0!important;background:#fff!important}
-      body{font-family:'Cairo',Tahoma,sans-serif!important}
-      .invoice-print-wrap{width:100%;max-width:430px;margin:0 auto;background:#fff}
-      #invoicePreview{
-        display:block!important;
-        width:100%!important;
-        max-width:none!important;
-        margin:0!important;
-        padding:0!important;
-        border:0!important;
-        border-radius:0!important;
-        box-shadow:none!important;
-        background:#fff!important;
-      }
-      .inv-company{font-size:19px}
-      /* الطباعة تطلع بنفس عرض شاشة الموبايل، مش بعرض شاشة الكمبيوتر */
-      .inv-meta{font-size:11.5px;gap:6px}
-      .inv-company{font-size:17px}
-      table.inv-table{width:100%;table-layout:fixed;border-collapse:collapse;page-break-inside:auto;break-inside:auto;font-size:10.5px}
-      table.inv-table thead th,table.inv-table tbody td{padding:5px 3px}
-      .totals-block{font-size:11.5px}
-      #pAmountWords,#pNotesBlock{font-size:11.5px}
-      table.inv-table thead{display:table-header-group}
-      table.inv-table tfoot{display:table-footer-group}
-      table.inv-table tr{page-break-inside:avoid!important;break-inside:avoid!important;page-break-after:auto}
-      table.inv-table th,table.inv-table td{overflow-wrap:anywhere;word-break:normal}
-      #pTotalsBlock,#pAmountWords,#pNotesBlock,.totals-block{page-break-inside:avoid;break-inside:avoid}
-    </style>
-  </head><body>
-    <div class="invoice-print-wrap">${source.outerHTML}</div>
-</body></html>`);
+  printWindow.document.write(buildInvoicePrintHtml());
   printWindow.document.close();
-
   return printWindow;
+}
+function waitForPrintFonts(win, maxMs){
+  var started=Date.now();
+  var limit=maxMs||15000;
+  return new Promise(function(resolve){
+    function check(){
+      var ready=false;
+      try{
+        var doc=win&&win.document;
+        if(!doc) return resolve(false);
+        if(doc.readyState==="complete"){
+          var imgs=[].slice.call(doc.images||[]);
+          var imgsDone=imgs.every(function(im){return im.complete;});
+          var fonts=doc.fonts;
+          if(fonts&&fonts.status==="loaded"&&imgsDone) ready=true;
+          if(!fonts&&imgsDone) ready=true;
+        }
+      }catch(e){}
+      if(ready) return resolve(true);
+      if(Date.now()-started>limit) return resolve(false);
+      setTimeout(check,150);
+    }
+    try{
+      var f=win&&win.document&&win.document.fonts;
+      if(f&&f.load){f.load("800 20px Cairo");f.load("700 13px Cairo");f.load("400 12px Cairo");}
+    }catch(e){}
+    check();
+  });
 }
 
 async function exportPDF(){
@@ -2932,8 +3028,9 @@ async function exportPDF(){
     try{
       if(typeof html2pdf!=="function") throw new Error("مكتبة PDF غير متاحة");
       renderInvoice();
-      const source=document.getElementById("invoicePreview");
-      if(!source) throw new Error("لم يتم العثور على معاينة الفاتورة");
+      const source=mountPrintSheet();
+      if(!source) throw new Error("لم يتم تجهيز الفاتورة للطباعة");
+      try{ await document.fonts.ready; }catch(e){}
 
       const filename=getInvoiceFileBaseName()+".pdf";
       // تسريع التصدير على Android: دقة 1.2 بدل 2 وجودة JPEG أقل.
@@ -2952,8 +3049,8 @@ async function exportPDF(){
           windowWidth:source.scrollWidth,
           logging:false
         },
-        jsPDF:{unit:"mm",format:"a4",orientation:"landscape"},
-        pagebreak:{mode:["avoid-all","css","legacy"],avoid:["tr","thead",".totals-block","#pTotalsBlock","#pAmountWords","#pNotesBlock"]}
+        jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},
+        pagebreak:{mode:["css","legacy"],avoid:["tr",".sum",".inv-notes",".ftr"]}
       };
 
       // نسمح للواجهة بتحديث حالة زر التصدير قبل بدء المعالجة الثقيلة.
@@ -2994,10 +3091,12 @@ async function exportPDF(){
         }
       }
 
+      try{ source.remove(); }catch(e){}
       alert("تم تصدير الفاتورة PDF وحفظها داخل مجلد «الأصيل» في ملفات الهاتف.");
       return;
     }catch(err){
       console.error("native exportPDF error:",err);
+      try{ var ps=document.getElementById("__printSheet"); if(ps) ps.remove(); }catch(e){}
       alert("تعذر إنشاء PDF داخل التطبيق. تأكد من وجود اتصال بالإنترنت لأول مرة ثم حاول مرة أخرى.");
       return;
     }
@@ -3005,18 +3104,13 @@ async function exportPDF(){
 
   /* المتصفح: نافذة طباعة بعرض الموبايل، والرسالة بتقول اللي بيحصل فعلًا */
   try{
+    showToast("بيتجهز للطباعة… استنى لحد ما الخط يتحمّل.","info",12000);
     const printWindow = preparePrintInvoice();
-
-    await new Promise(resolve => {
-      if(printWindow.document.readyState === "complete") resolve();
-      else printWindow.addEventListener("load", resolve, {once:true});
-      setTimeout(resolve, 700);
-    });
-
-    printWindow.focus();
+    await waitForPrintFonts(printWindow, 15000);
+    try{ printWindow.focus(); }catch(e){}
     setTimeout(() => {
-      printWindow.print();
-    }, 150);
+      try{ printWindow.print(); }catch(e){ console.warn("print:",e); }
+    }, 250);
     showToast("اتفتحت نافذة الطباعة. اختار «حفظ كـ PDF» (Save as PDF) والملف هينزل في مجلد التنزيلات على تليفونك. مفيش ملف بيتحفظ لوحده.", 9000);
   }catch(err){
     console.error("exportPDF error:", err);
@@ -3040,33 +3134,26 @@ function _eiWrap(ctx,text,maxWidth){
   if(cur)lines.push(cur);
   return lines.length?lines:[""];
 }
-
-/* صورة الفاتورة: تُرسم على Canvas مباشرة (بدون html2canvas) فتطلع واضحة ومقروءة على الموبايل */
+async function _eiEnsureFonts(){
+  try{
+    if(!document.fonts||!document.fonts.load)return;
+    await Promise.all([document.fonts.load("800 24px Cairo"),document.fonts.load("700 14px Cairo"),document.fonts.load("400 12px Cairo"),document.fonts.load("600 13px Cairo")]);
+    await document.fonts.ready;
+  }catch(e){}
+}
+/* صورة الفاتورة: نفس تخطيط مستند الطباعة، مرسومة على Canvas بخط Cairo */
 function exportInvoiceImage(onReady){
   var rows=items.filter(function(i){return i.code;});
   if(!rows.length){alert("أضف صنف واحد على الأقل قبل تصدير الصورة");return;}
-  try{renderInvoice();}catch(e){}
-  var clientName=(document.getElementById("clientName")||{}).value||"";
-  var clientPhone=(document.getElementById("clientPhone")||{}).value||"";
-  var invNo=invoiceNumber||"";
-  var dateText=invoiceDisplayDate?formatDateFromValue(invoiceDisplayDate):formatDate();
-  var subtotal=calculateSubtotal(),discountAmount=calculateDiscountAmount(),total=calculateTotal();
-  var notes=(document.getElementById("notesInput")||{}).value||"";
-  var words="";
-  try{words="المبلغ كتابةً: "+amountToArabicWords(total);}catch(e){words="";}
-  var companyText="الأصيل للاستيراد الفوحات والمباخر";
-  try{var ce=document.querySelector(".inv-company");if(ce&&ce.textContent.trim())companyText=ce.textContent.trim();}catch(e){}
-
-  var imgSrcs=rows.map(function(i){return i.image||"";});
-  _eiLoadImages(imgSrcs).then(function(imgs){_eiDraw(imgs);}).catch(function(){_eiDraw([]);});
+  var d=_invData();
+  var srcs=rows.map(function(i){return i.image||"";});
+  _eiEnsureFonts().then(function(){return _eiLoadImages(srcs);}).then(function(imgs){_eiDraw(imgs);}).catch(function(e){console.warn("exportInvoiceImage:",e);_eiDraw([]);});
 
   function _eiLoadImages(list){
-    var uniq=[];
-    list.forEach(function(u){if(u&&uniq.indexOf(u)<0)uniq.push(u);});
+    var uniq=[];list.forEach(function(u){if(u&&uniq.indexOf(u)<0)uniq.push(u);});
     return Promise.all(uniq.map(function(u){
       return new Promise(function(res){
-        var im=new Image();
-        im.crossOrigin="anonymous";
+        var im=new Image();im.crossOrigin="anonymous";
         var to=setTimeout(function(){res(null);},4000);
         im.onload=function(){clearTimeout(to);res(im);};
         im.onerror=function(){clearTimeout(to);res(null);};
@@ -3079,125 +3166,152 @@ function exportInvoiceImage(onReady){
   }
 
   function _eiDraw(imgs){
-    var FONT="'Cairo',Tahoma,Arial,sans-serif";
-    var NAVY="#1c2b4a",ORANGE="#c9822f",MUTED="#79706e",LINE="#e6ddca";
-    var W=620,PAD=22,SCALE=2;
+    var FONT="'Cairo','Noto Sans Arabic',Tahoma,Arial,sans-serif";
+    var NAVY="#1c2b4a",ORANGE="#c9822f",MUTED="#79706e",LINE="#e6ddca",SOFT="#faf8f2";
+    var W=794,PAD=26,SCALE=2;
     var meas=document.createElement("canvas").getContext("2d");
-    var hasImg=imgs.some(function(x){return !!x;});
-    var hasNotes=rows.some(function(i){return String(i.notes||"").trim();});
-
-    var cols=[{k:"idx",w:34,label:"م"}];
-    if(hasImg)cols.push({k:"img",w:50,label:"الصورة"});
-    cols.push({k:"code",w:74,label:"كود الصنف"});
-    cols.push({k:"name",w:0,label:"الاسم"});
-    cols.push({k:"qty",w:48,label:"الكمية"});
-    cols.push({k:"price",w:70,label:"السعر"});
-    cols.push({k:"total",w:80,label:"الإجمالي"});
-    if(hasNotes)cols.push({k:"notes",w:96,label:"ملاحظات"});
+    var cols=[{k:"idx",w:40},{k:"item",w:0},{k:"qty",w:64},{k:"price",w:92},{k:"total",w:104}];
     var fixed=cols.reduce(function(a,c){return a+(c.w||0);},0);
     cols.forEach(function(c){if(!c.w)c.w=W-2*PAD-fixed;});
-    function colW(k){for(var i=0;i<cols.length;i++)if(cols[i].k===k)return cols[i].w;return 0;}
+    function cw(k){for(var i=0;i<cols.length;i++)if(cols[i].k===k)return cols[i].w;return 0;}
+    var itemW=cw("item");
+    var thumbW=imgs.some(Boolean)?40:0;
+    var textW=itemW-thumbW-14;
 
-    meas.font="13px "+FONT;
-    var nameW=colW("name")-10,noteW=colW("notes")?colW("notes")-10:0;
-    var wrapped=rows.map(function(i){
-      return {name:_eiWrap(meas,i.name||i.code||"",nameW),notes:noteW?_eiWrap(meas,i.notes||"",noteW):[]};
+    meas.font="800 14px "+FONT;
+    var wrapped=rows.map(function(it){
+      return {code:_eiWrap(meas,it.code||"—",textW)[0],
+              name:_eiWrap(meas,it.name||"—",textW).slice(0,2),
+              note:String(it.notes||"").trim()?_eiWrap(meas,String(it.notes).trim(),textW-16).slice(0,2):[]};
     });
-    var rowH=wrapped.map(function(l){return Math.max(36,Math.max(l.name.length,l.notes.length,1)*19+16);});
+    meas.font="700 12px "+FONT;
+    var rowH=wrapped.map(function(l){return Math.max(52,(l.name.length*20)+(l.note.length?l.note.length*18+8:0)+22);});
 
-    var headH=132, thH=30;
+    var headH=118, thH=34;
     var tableH=thH+rowH.reduce(function(a,b){return a+b;},0);
-    var totalsH=104, wordsH=words?28:0, notesH=notes?52:0;
-    var H=PAD+headH+tableH+totalsH+wordsH+notesH+56;
+    var sumH=92, wordsH=d.words?26:0, notesH=d.notes?46:0, ftrH=56;
+    var H=PAD+headH+tableH+sumH+wordsH+notesH+ftrH+PAD;
 
     var canvas=document.createElement("canvas");
     canvas.width=W*SCALE;canvas.height=H*SCALE;
     var ctx=canvas.getContext("2d");
-    if(!ctx){alert("تعذر تجهيز الصورة على المتصفح ده.");if(typeof onReady==="function")onReady(null);return;}
+    if(!ctx){if(typeof onReady==="function")onReady(null);alert("تعذر تجهيز الصورة على المتصفح ده.");return;}
     ctx.scale(SCALE,SCALE);
     ctx.fillStyle="#ffffff";ctx.fillRect(0,0,W,H);
-    ctx.direction="rtl";
+    ctx.direction="rtl";ctx.textBaseline="alphabetic";
 
     function txt(t,x,y,align,font,color){
       ctx.font=font;ctx.fillStyle=color||"#241f1a";ctx.textAlign=align||"right";ctx.direction="rtl";
       ctx.fillText(String(t==null?"":t),x,y);
     }
+    function box(x,y,w,h,fill,stroke,r){
+      ctx.beginPath();
+      var rr=r||8;
+      ctx.moveTo(x+rr,y);ctx.lineTo(x+w-rr,y);ctx.quadraticCurveTo(x+w,y,x+w,y+rr);
+      ctx.lineTo(x+w,y+h-rr);ctx.quadraticCurveTo(x+w,y+h,x+w-rr,y+h);
+      ctx.lineTo(x+rr,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-rr);
+      ctx.lineTo(x,y+rr);ctx.quadraticCurveTo(x,y,x+rr,y);ctx.closePath();
+      if(fill){ctx.fillStyle=fill;ctx.fill();}
+      if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke();}
+    }
 
     var y=PAD;
-    txt(companyText,W/2,y+22,"center","bold 22px "+FONT,NAVY);
-    txt("فاتورة",W/2,y+48,"center","bold 16px "+FONT,ORANGE);
-    ctx.strokeStyle=LINE;ctx.lineWidth=1;
-    ctx.beginPath();ctx.moveTo(PAD,y+60);ctx.lineTo(W-PAD,y+60);ctx.stroke();
-    txt("العميل: "+(clientName||"—"),W-PAD,y+82,"right","bold 14px "+FONT,NAVY);
-    txt("رقم العميل: "+(clientPhone||"—"),W-PAD,y+104,"right","13px "+FONT,MUTED);
-    txt("رقم الفاتورة: "+(invNo||"—"),PAD,y+82,"left","bold 14px "+FONT,NAVY);
-    txt("التاريخ: "+dateText,PAD,y+104,"left","13px "+FONT,MUTED);
+    txt(d.shop,W-PAD,y+26,"right","800 24px "+FONT,NAVY);
+    var tagW=76,tagH=24;
+    box(W-PAD-tagW,y+34,tagW,tagH,ORANGE,null,12);
+    txt("فاتورة",W-PAD-tagW/2,y+51,"center","800 13px "+FONT,"#ffffff");
+
+    var gw=Math.min(330,(W-2*PAD)-280), gx=PAD, gy=y+4;
+    var cellW=(gw-8)/2, cellH=42;
+    var cells=[["العميل",d.client||"—"],["رقم العميل",d.phone||"—"],["رقم الفاتورة",d.no||"—"],["التاريخ",d.date]];
+    cells.forEach(function(c,i){
+      var cx=gx+(i%2)*(cellW+8), cy=gy+Math.floor(i/2)*(cellH+8);
+      box(cx,cy,cellW,cellH,SOFT,LINE,8);
+      txt(c[0],cx+cellW-9,cy+15,"right","700 10px "+FONT,MUTED);
+      txt(c[1],cx+cellW-9,cy+33,"right","800 12.5px "+FONT,NAVY);
+    });
+    ctx.strokeStyle=NAVY;ctx.lineWidth=2.5;
+    ctx.beginPath();ctx.moveTo(PAD,y+headH-10);ctx.lineTo(W-PAD,y+headH-10);ctx.stroke();
     y+=headH;
 
-    var x0=W-PAD;
     ctx.fillStyle=NAVY;ctx.fillRect(PAD,y,W-2*PAD,thH);
-    var x=x0;
-    cols.forEach(function(c){
-      txt(c.label,x-5,y+20,"right","bold 12.5px "+FONT,"#ffffff");
-      x-=c.w;
+    var x=W-PAD;
+    [["م","idx"],["الصنف","item"],["الكمية","qty"],["السعر","price"],["الإجمالي","total"]].forEach(function(p){
+      var w=cw(p[1]);
+      var al=(p[1]==="item")?"right":"center";
+      var px=(al==="right")?(x-8):(x-w/2);
+      txt(p[0],px,y+22,al,"800 12px "+FONT,"#ffffff");
+      x-=w;
     });
     y+=thH;
 
     rows.forEach(function(it,idx){
       var h=rowH[idx];
-      if(idx%2===1){ctx.fillStyle="#faf8f2";ctx.fillRect(PAD,y,W-2*PAD,h);}
-      ctx.strokeStyle="#f0ece3";ctx.beginPath();ctx.moveTo(PAD,y+h);ctx.lineTo(W-PAD,y+h);ctx.stroke();
-      var cx=x0;
+      if(idx%2===1){ctx.fillStyle="#fbf9f4";ctx.fillRect(PAD,y,W-2*PAD,h);}
+      ctx.strokeStyle="#eae5da";ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(PAD,y+h);ctx.lineTo(W-PAD,y+h);ctx.stroke();
+      var cx=W-PAD;
       cols.forEach(function(c){
-        if(c.k==="img"){
+        if(c.k==="idx"){
+          txt(String(idx+1),cx-c.w/2,y+h/2+5,"center","700 12px "+FONT,"#9a9187");
+        }else if(c.k==="item"){
+          var ix=cx-8, iy=y+11;
           var im=imgs[idx];
-          if(im){
-            try{ctx.drawImage(im,cx-c.w+4,y+4,c.w-8,h-8);}catch(e){txt("—",cx-5,y+h/2+5,"right","12px "+FONT,MUTED);}
-          }else{txt("—",cx-5,y+h/2+5,"right","12px "+FONT,MUTED);}
-        }else if(c.k==="idx"){
-          txt(String(idx+1),cx-5,y+h/2+5,"right","12.5px "+FONT,MUTED);
-        }else if(c.k==="code"){
-          txt(it.code||"—",cx-5,y+h/2+5,"right","bold 12.5px "+FONT,NAVY);
-        }else if(c.k==="name"){
-          var ln=wrapped[idx].name,startY=y+h/2-((ln.length-1)*19)/2+5;
-          ln.forEach(function(l,i){txt(l,cx-5,startY+i*19,"right","bold 13px "+FONT,"#241f1a");});
+          if(thumbW){
+            if(im){try{ctx.save();box(ix-36,iy,34,34,"#f3efe4",LINE,6);ctx.clip();ctx.drawImage(im,ix-36,iy,34,34);ctx.restore();}catch(e){}}
+            ix-=40;
+          }
+          var ty=iy+11;
+          txt(wrapped[idx].code,ix,ty,"right","800 10.5px "+FONT,ORANGE);ty+=18;
+          wrapped[idx].name.forEach(function(l){txt(l,ix,ty,"right","800 14px "+FONT,"#241f1a");ty+=20;});
+          if(wrapped[idx].note.length){
+            ty+=2;
+            var noteLines=wrapped[idx].note;
+            meas.font="700 11px "+FONT;
+            var nw=0;
+            noteLines.forEach(function(l){nw=Math.max(nw,meas.measureText(l).width);});
+            nw=Math.min(textW-4,Math.ceil(nw)+20);
+            box(ix-nw,ty-12,nw,noteLines.length*18+8,"#fff7e8",null,6);
+            noteLines.forEach(function(l){txt(l,ix-7,ty,"right","700 11px "+FONT,"#8a5a00");ty+=18;});
+          }
         }else if(c.k==="qty"){
-          txt("× "+(Number(it.qty)||0),cx-5,y+h/2+5,"right","bold 13px "+FONT,"#241f1a");
+          txt(String(Number(it.qty)||0),cx-c.w/2,y+h/2+5,"center","700 13px "+FONT,"#241f1a");
         }else if(c.k==="price"){
-          txt(formatMoney(it.price),cx-5,y+h/2+5,"right","12.5px "+FONT,"#241f1a");
+          txt(formatMoney(it.price),cx-c.w/2,y+h/2+5,"center","700 12.5px "+FONT,"#241f1a");
         }else if(c.k==="total"){
-          txt(formatMoney(calculateItemTotal(it)),cx-5,y+h/2+5,"right","bold 12.5px "+FONT,NAVY);
-        }else if(c.k==="notes"){
-          var ln2=wrapped[idx].notes,startY2=y+h/2-((ln2.length-1)*19)/2+5;
-          ln2.forEach(function(l,i){txt(l,cx-5,startY2+i*19,"right","12px "+FONT,MUTED);});
+          txt(formatMoney(calculateItemTotal(it)),cx-c.w/2,y+h/2+5,"center","800 12.5px "+FONT,NAVY);
         }
         cx-=c.w;
       });
       y+=h;
     });
 
-    ctx.strokeStyle=LINE;ctx.lineWidth=1.5;
-    ctx.beginPath();ctx.moveTo(PAD,y);ctx.lineTo(W-PAD,y);ctx.stroke();
-    y+=8;
-    var tw=240,tx=PAD+tw;
-    ctx.fillStyle="#fdfcf9";ctx.fillRect(PAD,y,W-2*PAD,totalsH-16);
-    txt("الإجمالي قبل الخصم",W-PAD-8,y+24,"right","13px "+FONT,MUTED);
-    txt(formatMoney(subtotal),PAD+8,y+24,"left","13px "+FONT,"#241f1a");
-    txt("نسبة الخصم",W-PAD-8,y+46,"right","13px "+FONT,MUTED);
-    txt(String(discountPercent||0)+"%",PAD+8,y+46,"left","13px "+FONT,"#241f1a");
-    txt("الإجمالي الكلي",W-PAD-8,y+74,"right","bold 15px "+FONT,NAVY);
-    txt(formatMoney(total),PAD+8,y+74,"left","bold 16px "+FONT,ORANGE);
-    y+=totalsH;
+    y+=12;
+    var sumW=Math.min(380,W-2*PAD), sx=PAD, sy=y;
+    box(sx,sy,sumW,sumH-8,"#ffffff",LINE,10);
+    var inner=sx+12, innerW=sumW-24;
+    txt("الإجمالي قبل الخصم",inner+innerW,sy+22,"right","700 12px "+FONT,MUTED);
+    txt(formatMoney(d.subtotal),inner,sy+22,"left","700 12px "+FONT,"#241f1a");
+    ctx.strokeStyle="#f0ece3";ctx.beginPath();ctx.moveTo(inner,sy+30);ctx.lineTo(inner+innerW,sy+30);ctx.stroke();
+    txt("نسبة الخصم",inner+innerW,sy+46,"right","700 12px "+FONT,MUTED);
+    txt(String(d.discountPct)+"%",inner,sy+46,"left","700 12px "+FONT,"#241f1a");
+    box(inner-6,sy+52,innerW+12,32,NAVY,null,8);
+    txt("الإجمالي الكلي",inner+innerW,sy+73,"right","800 13px "+FONT,"#e9e2d4");
+    txt(formatMoney(d.total),inner,sy+73,"left","800 14px "+FONT,"#ffffff");
+    y+=sumH;
 
-    if(words){txt(words,W-PAD,y+16,"right","12.5px "+FONT,MUTED);y+=wordsH;}
-    if(notes){
-      ctx.fillStyle="#fff7e8";ctx.fillRect(PAD,y,W-2*PAD,notesH-12);
-      var nl=_eiWrap(meas,"ملاحظات: "+notes,W-2*PAD-20);
+    if(d.words){txt("المبلغ كتابةً: "+d.words,W-PAD,y+16,"right","700 11.5px "+FONT,MUTED);y+=wordsH;}
+    if(d.notes){
+      box(PAD,y,W-2*PAD,notesH-10,"#fff7e8","#efd39b",8);
+      var nl=_eiWrap(meas,"ملاحظات: "+d.notes,W-2*PAD-24).slice(0,2);
       var ny=y+20;
-      nl.slice(0,2).forEach(function(l){txt(l,W-PAD-10,ny,"right","12px "+FONT,"#76511a");ny+=18;});
+      nl.forEach(function(l){txt(l,W-PAD-12,ny,"right","700 11.5px "+FONT,"#76511a");ny+=18;});
       y+=notesH;
     }
-    txt("الأصيل — "+dateText+" — "+fmtTimeLatin(new Date()),W/2,H-16,"center","11px "+FONT,"#9a9187");
+    ctx.strokeStyle=LINE;ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(PAD,H-38);ctx.lineTo(W-PAD,H-38);ctx.stroke();
+    txt("شكراً لتعاملكم معنا",W-PAD,H-16,"right","800 12px "+FONT,NAVY);
+    txt(d.shop,PAD,H-16,"left","700 11px "+FONT,MUTED);
 
     canvas.toBlob(function(blob){
       if(typeof onReady==="function"){onReady(blob);return;}
