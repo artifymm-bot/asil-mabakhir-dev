@@ -612,6 +612,75 @@
   .revision-bar .revision-note{font-weight:600;font-size:12px;color:#8a5a00;margin-top:6px}
   input.invalid,textarea.invalid{border-color:var(--danger)!important;background:#fff6f3}
 
+
+/* ===== تحسينات المرحلة ٤ ===== */
+/* رسائل داخل الشاشة بدل نوافذ المتصفح */
+#appToast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:min(560px,94vw);min-width:min(300px,92vw);background:var(--navy);color:#fff;font-size:13.5px;font-weight:700;line-height:1.8;padding:12px 15px;border-radius:14px;box-shadow:0 12px 34px rgba(0,0,0,.28);z-index:31500;display:none;text-align:right}
+#appToast.show{display:flex;gap:9px;align-items:flex-start}
+#appToast .toast-ico{flex:0 0 auto;font-size:16px;line-height:1.6}
+#appToast .toast-body{flex:1;min-width:0}
+#appToast.ok{background:#1f6b32}
+#appToast.err{background:#a13a26}
+#appToast.warn{background:#8a5a00}
+#appToast .toast-act{margin-top:9px;display:flex;gap:8px;flex-wrap:wrap}
+#appToast .toast-act button{background:#fff;color:#1c2b4a;border:0;border-radius:9px;padding:9px 13px;font-family:inherit;font-weight:800;font-size:12.5px;cursor:pointer}
+/* حوار تأكيد داخل الشاشة */
+.ui-dialog{position:fixed;inset:0;z-index:32000;display:none;align-items:center;justify-content:center;background:rgba(20,26,40,.5);padding:18px}
+.ui-dialog.open{display:flex}
+.ui-dialog-card{width:min(420px,100%);background:#fff;border-radius:16px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.28)}
+.ui-dialog-title{font-size:16px;font-weight:800;color:var(--navy);margin-bottom:8px}
+.ui-dialog-body{font-size:13.5px;font-weight:600;color:var(--ink);line-height:1.9;white-space:pre-line}
+.ui-dialog-actions{display:flex;gap:9px;margin-top:16px}
+.ui-dialog-actions button{flex:1;border:0;border-radius:11px;padding:13px 12px;font-family:inherit;font-size:14px;font-weight:800;cursor:pointer}
+.ui-dialog-cancel{background:#f0ece3;color:var(--navy)}
+.ui-dialog-ok{background:var(--navy);color:#fff}
+.ui-dialog-ok.danger{background:var(--danger)}
+/* مؤشر الحفظ */
+.save-state-bar{display:none;margin:0 0 12px;border-radius:11px;padding:10px 12px;font-size:12.5px;font-weight:800;line-height:1.8;align-items:center;gap:8px}
+.save-state-bar.show{display:flex}
+.save-state-bar.saved{background:#e8f6ea;border:1px solid #a9d5ae;color:#1f6b32}
+.save-state-bar.dirty{background:#fff7e8;border:1px solid #efd39b;color:#8a5a00}
+.save-state-bar b{font-weight:900}
+/* هيدر أصغر */
+header.app-head{padding:13px 15px;margin-bottom:12px;border-radius:13px}
+header.app-head h1{font-size:17px;margin:0 0 2px;line-height:1.35}
+header.app-head p.subtitle{font-size:11.5px;line-height:1.6;margin:0}
+.history-toggle-row{margin-top:0;margin-bottom:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:stretch}
+.history-toggle-row > button{flex:1 1 0;min-width:132px;justify-content:center;text-align:center}
+.orders-toggle-row{margin-bottom:10px}
+.shipping-entry-row{margin-bottom:10px}
+@media (max-width:640px){.wrap{padding:10px 10px 40px}}
+/* وضع المحضر: هيدر مضغوط */
+body.preparer-mode #ordersScreen{padding:8px 8px 26px!important}
+body.preparer-mode #ordersScreen .subscreen-head{padding:9px 12px;margin-bottom:8px;border-radius:12px}
+body.preparer-mode #ordersScreen .subscreen-title{font-size:15px}
+body.preparer-mode #ordersScreen .subscreen-subtitle{display:none}
+body.preparer-mode #ordersCard{padding:10px;border-radius:12px}
+body.preparer-mode #ordersCard > .toolbar-row{margin:0 0 6px;justify-content:flex-end;align-items:center;gap:8px}
+#ordersCard > .toolbar-row h2{display:none}
+#ordersCard > .toolbar-row{justify-content:space-between}
+body.preparer-mode #ordersCount{display:none}
+body.preparer-mode #preparerModeLabel{margin-top:0!important;font-size:11px!important}
+/* أصناف المحضر: اسم أوضح وتعليم ٤٤ بكسل من غير شطب */
+.prep-item-name{font-size:15px!important;font-weight:800;line-height:1.5;text-decoration:none!important}
+.prep-item-code{font-size:13px}
+.order-item-line.prepared{background:#eaf6ec;border-color:#7fbe86;opacity:1}
+.order-item-line.prepared .prep-item-name{text-decoration:none!important;color:#1f4d26}
+.order-item-line.prepared .prep-item-code:before{content:"✓ ";color:#1f6b32;font-weight:900}
+.order-item-line.prepared .prep-item-code{color:#2f7d32}
+.prep-check{width:46px;height:46px;font-size:24px;border-radius:11px}
+.prep-check:not(.checked){background:#fff;border:1.5px dashed #b9ae97}
+@media (max-width:640px){
+  .order-item-line{grid-template-columns:50px 1fr 44px 50px;gap:6px}
+  .order-item-line.manager-line{grid-template-columns:50px 1fr 46px}
+}
+/* شاشة الطلبات: ترقيم وتجميع بالتاريخ */
+.orders-count{font-size:12.5px;font-weight:800;color:var(--muted-2);margin:0 0 10px}
+.orders-day-head{font-size:12.5px;font-weight:900;color:var(--navy);background:#efeade;border-radius:9px;padding:7px 11px;margin:12px 0 2px;display:flex;justify-content:space-between;gap:8px}
+.orders-day-head span:last-child{color:var(--muted-2);font-weight:800}
+.order-meta-date{font-size:12px;color:#9a9187;margin-top:2px}
+.order-action-undo{background:#eef2fa;color:#234b80;border:1px solid rgba(35,75,128,.25)}
+
   /* ===== Android APK: اختيار وضع التطبيق ===== */
   .native-role-gate{position:fixed;inset:0;z-index:20000;display:none;align-items:center;justify-content:center;padding:18px;background:linear-gradient(135deg,#1c2b4a,#233658)}
   .native-role-gate.open{display:flex}
@@ -722,7 +791,14 @@
         <option value="preparing">جاري التحضير</option>
         <option value="completed">تم التحضير</option>
       </select>
+      <select id="ordersDateFilter" class="orders-filter" onchange="renderOrders()">
+        <option value="all">كل التواريخ</option>
+        <option value="today">النهاردة</option>
+        <option value="7">آخر ٧ أيام</option>
+        <option value="30">آخر ٣٠ يوم</option>
+      </select>
     </div>
+    <div id="ordersCount" class="orders-count"></div>
     <div id="ordersList" class="orders-list"><div class="history-loading">جارٍ تحميل الطلبات...</div></div>
     </section>
   </div>
@@ -783,6 +859,8 @@
         <span id="grandTotalDisplay">0 ج.م</span>
       </div>
     </div>
+
+    <div id="saveStateBar" class="save-state-bar" role="status"></div>
 
     <div class="actions-row">
       <button class="btn-save" onclick="saveInvoiceManually()">💾 حفظ الفاتورة</button>
@@ -1167,17 +1245,19 @@ async function saveContact(){
 
 async function deleteContact(id){
   const c=clientsCache.find(x=>x.id===id);
-  if(!confirm("حذف جهة اتصال "+(c?.name||"هذا العميل")+"؟")) return;
+  const okDelete=await uiConfirm({title:"حذف جهة اتصال",message:"هتتحذف جهة اتصال "+(c?.name||"هذا العميل")+" من القايمة. الفواتير المحفوظة مش هتتأثر.",okText:"احذف",cancelText:"إلغاء",danger:true});
+  if(!okDelete) return;
   const r=await supabaseClient.from("clients").delete().eq("id",id);
   if(r.error){ console.error("deleteContact:",r.error); alert("تعذر حذف جهة الاتصال."); return; }
   if(selectedClientId===id) selectedClientId=null;
   await loadClients();
+  showToast("اتحذفت جهة الاتصال.","ok");
 }
 
 /* =========================================================
    التحقق من بيانات الفاتورة قبل الحفظ أو الإرسال
    ========================================================= */
-function validateInvoiceBasics(){
+async function validateInvoiceBasics(){
   const nameEl=document.getElementById("clientName"),phoneEl=document.getElementById("clientPhone");
   if(nameEl) nameEl.classList.remove("invalid");
   if(phoneEl) phoneEl.classList.remove("invalid");
@@ -1190,13 +1270,14 @@ function validateInvoiceBasics(){
   if(phoneRaw){
     const digits=phoneRaw.replace(/\D/g,"");
     if(/[^\d+\s\-()]/.test(phoneRaw)||digits.length<7||digits.length>15){
-      alert("رقم العميل مش صحيح. اكتب أرقام بس (٧ أرقام على الأقل).");
+      appAlert("رقم العميل مش صحيح. اكتب أرقام بس (7 أرقام على الأقل).","err");
       if(phoneEl){phoneEl.classList.add("invalid");phoneEl.focus();}
       return false;
     }
   }
   if(calculateTotal()<=0){
-    if(!confirm("إجمالي الفاتورة صفر. متأكد إنك عايز تحفظها كده؟"))return false;
+    const zeroOk=await uiConfirm({title:"إجمالي الفاتورة صفر",message:"الإجمالي صفر. تحفظ الفاتورة كده برضه؟",okText:"أيوة، احفظ",cancelText:"رجوع"});
+    if(!zeroOk)return false;
   }
   return true;
 }
@@ -1379,10 +1460,88 @@ async function saveCurrentInvoiceToSupabase(){
   updateHistoryCurrent();return invoice.id;
 }
 
-function showToast(text,ms){
+function showToast(text,ms,kind,action){
   const el=document.getElementById("appToast");if(!el)return;
-  el.textContent=String(text||"");el.classList.add("show");
-  clearTimeout(showToast._t);showToast._t=setTimeout(()=>el.classList.remove("show"),ms||4200);
+  const raw=String(text==null?"":text);
+  let k=kind;
+  if(!k)k=/تعذر|فشل|مش صحيح|مش موجود|خطأ|ممنوع|لا يمكن|مش هينفع/.test(raw)?"err":(/تم |اتحفظ|اتحذف|اتبعت|اتمسح|رجعت|✓/.test(raw)?"ok":"info");
+  const ico=k==="ok"?"✓":k==="err"?"⚠":"ℹ️";
+  el.className="show "+k;
+  el.innerHTML='<span class="toast-ico">'+ico+'</span><span class="toast-body">'+escapeHtml(raw)+
+    (action&&action.label?'<span class="toast-act"><button type="button" id="appToastAction">'+escapeHtml(action.label)+'</button></span>':'')+'</span>';
+  const b=document.getElementById("appToastAction");
+  if(b&&action&&typeof action.fn==="function"){b.onclick=function(){el.classList.remove("show");try{action.fn();}catch(e){console.warn(e);}};}
+  clearTimeout(showToast._t);
+  showToast._t=setTimeout(function(){el.classList.remove("show");},ms||4200);
+}
+
+/* كل تنبيهات alert بقت رسائل داخل الشاشة */
+function appAlert(msg,kind){
+  const raw=String(msg==null?"":msg);
+  showToast(raw,kind==="err"||/تعذر|فشل/.test(raw)?6500:4200,kind);
+}
+try{window.alert=function(m){appAlert(m);};}catch(e){}
+
+/* حوار تأكيد داخل الشاشة (بدل confirm) */
+var UI_DIALOG_RESOLVE=null;
+function uiConfirm(opts){
+  opts=opts||{};
+  return new Promise(function(resolve){
+    const el=document.getElementById("uiDialog");
+    if(!el){resolve(false);return;}
+    document.getElementById("uiDialogTitle").textContent=opts.title||"تأكيد";
+    document.getElementById("uiDialogBody").textContent=opts.message||"";
+    const ok=document.getElementById("uiDialogOk"),cancel=document.querySelector("#uiDialog .ui-dialog-cancel");
+    ok.textContent=opts.okText||"تأكيد";
+    ok.className="ui-dialog-ok"+(opts.danger?" danger":"");
+    if(cancel){cancel.textContent=opts.cancelText||"إلغاء";cancel.style.display=opts.hideCancel?"none":"";}
+    UI_DIALOG_RESOLVE=resolve;
+    el.classList.add("open");el.setAttribute("aria-hidden","false");
+    setTimeout(function(){try{ok.focus();}catch(e){}},60);
+  });
+}
+function uiDialogAnswer(v){
+  const el=document.getElementById("uiDialog");
+  if(el){el.classList.remove("open");el.setAttribute("aria-hidden","true");}
+  const r=UI_DIALOG_RESOLVE;UI_DIALOG_RESOLVE=null;if(r)r(!!v);
+}
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&document.getElementById("uiDialog")?.classList.contains("open"))uiDialogAnswer(false);});
+
+/* تواريخ وأرقام بأرقام إنجليزية (لاتينية) في كل الشاشات */
+function pad2(n){return (n<10?"0":"")+n;}
+function fmtTimeLatin(d){d=d||new Date();let h=d.getHours();const ap=h<12?"ص":"م";h=h%12;if(h===0)h=12;return h+":"+pad2(d.getMinutes())+" "+ap;}
+function fmtDateLatin(value){const d=value instanceof Date?value:new Date(value);if(!d||isNaN(d.getTime()))return "—";return pad2(d.getDate())+"/"+pad2(d.getMonth()+1)+"/"+d.getFullYear();}
+function fmtDateTimeLatin(value){const d=value instanceof Date?value:new Date(value);if(!d||isNaN(d.getTime()))return "—";return fmtDateLatin(d)+" — "+fmtTimeLatin(d);}
+function dayStart(d){const x=new Date(d);x.setHours(0,0,0,0);return x;}
+function daysAgoCount(value){const d=new Date(value);if(isNaN(d.getTime()))return 99999;return Math.round((dayStart(new Date())-dayStart(d))/86400000);}
+function dayGroupLabel(value){
+  const n=daysAgoCount(value);
+  const day=fmtDateLatin(value);
+  if(n===0)return "النهاردة — "+day;
+  if(n===1)return "إمبارح — "+day;
+  if(n>1&&n<=6)return "من "+n+" أيام — "+day;
+  return day;
+}
+
+/* مؤشر الحفظ */
+function setSaveState(state,no){
+  const bar=document.getElementById("saveStateBar");if(!bar)return;
+  if(!state){bar.className="save-state-bar";bar.innerHTML="";return;}
+  const num=String(no||invoiceNumber||"");
+  if(state==="saved"){
+    bar.className="save-state-bar show saved";
+    bar.innerHTML='<span>✓</span><span>الفاتورة محفوظة — رقم <b>'+escapeHtml(num)+'</b> — '+escapeHtml(fmtTimeLatin(new Date()))+'</span>';
+  }else{
+    bar.className="save-state-bar show dirty";
+    bar.innerHTML='<span>•</span><span>فيه تعديلات لسه ما اتحفظتش — دوس «حفظ» تحت.</span>';
+  }
+}
+function markInvoiceDirty(){setSaveState("dirty");}
+
+/* تحديث سجل الفواتير بعد أي تغيير في حالة التحضير */
+function refreshHistoryIfOpen(){
+  const card=document.getElementById("invoiceHistoryCard");
+  if(card&&getComputedStyle(card).display!=="none"){try{loadInvoiceHistory();}catch(e){console.warn(e);}}
 }
 function showAppLoading(text){
   const el=document.getElementById("appLoading");const t=document.getElementById("appLoadingText");
@@ -1464,7 +1623,7 @@ function backupFileName(d){
   return "aseel-backup-"+d.getFullYear()+"-"+backupTwo(d.getMonth()+1)+"-"+backupTwo(d.getDate())+"-"+backupTwo(d.getHours())+backupTwo(d.getMinutes())+".json";
 }
 function backupArDateTime(d){
-  try{return d.toLocaleString("ar-EG",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});}
+  try{return fmtDateTimeLatin(d);}
   catch(e){return backupTwo(d.getDate())+"/"+backupTwo(d.getMonth()+1)+"/"+d.getFullYear()+" "+backupTwo(d.getHours())+":"+backupTwo(d.getMinutes());}
 }
 function backupLastAt(){
@@ -1640,9 +1799,7 @@ function toggleInvoiceHistory(){
 
 function formatHistoryDate(value){
   if(!value) return "—";
-  const d=new Date(value);
-  if(Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString("ar-EG",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+  return fmtDateTimeLatin(value);
 }
 
 function formatDateFromValue(value){
@@ -1699,7 +1856,7 @@ async function sendInvoiceFromHistoryToPreparation(id){
     const q=await supabaseClient.from("orders").insert({order_number:invRes.data.invoice_number,invoice_id:id,client_id:invRes.data.client_id||null,client_name:inv.client_name||"",client_phone:invRes.data.client_phone||"",notes:invRes.data.notes||"",status:"preparing"}).select().single();if(q.error)throw q.error;
     const itemsRes=await supabaseClient.from("invoice_items").select("product_id,code,name,quantity,notes,sort_order").eq("invoice_id",id).order("sort_order",{ascending:true});if(itemsRes.error)throw itemsRes.error;
     const oi=await supabaseClient.from("order_items").insert((itemsRes.data||[]).map((x,i)=>({order_id:q.data.id,product_id:x.product_id||null,code:x.code||"",name:x.name||"",quantity:Number(x.quantity)||1,notes:x.notes||"",sort_order:i,prepared:false,action:"prepare"})));if(oi.error)throw oi.error;
-    await loadInvoiceHistory();if(getComputedStyle(document.getElementById("ordersCard")).display!=="none")await loadOrders();alert("تم إرسال الفاتورة رقم "+inv.invoice_number+" إلى وضع المحضر — جاري التحضير.");
+    await loadInvoiceHistory();refreshHistoryIfOpen();if(getComputedStyle(document.getElementById("ordersCard")).display!=="none")await loadOrders();showToast("تم إرسال الفاتورة رقم "+inv.invoice_number+" إلى وضع المحضر — جاري التحضير.","ok");
   }catch(err){console.error("sendInvoiceFromHistoryToPreparation:",err);alert("تعذر إرسال الفاتورة للتحضير.");}
 }
 
@@ -1740,6 +1897,7 @@ async function openInvoiceFromHistory(id){
     const histCard=document.getElementById("invoiceHistoryCard");
     if(histCard) histCard.style.display="none";
     window.scrollTo({top:0,behavior:"smooth"});
+    setSaveState("saved", invoiceNumber);
     if(currentRevision&&currentRevision.status==="pending") showToast("الفاتورة دي فيها تعديل لسه مابعتش للتحضير — الزرار فوق.");
   }catch(err){
     console.error("openInvoiceFromHistory:",err);
@@ -1755,7 +1913,8 @@ async function deleteInvoiceFromHistory(id){
   const prep=getInvoicePreparationRecord(inv);
   let msg="هل تريد حذف هذه الفاتورة نهائيًا؟";
   if(prep) msg="الفاتورة دي ليها سجل تحضير ("+(prep.status==="preparing"?"جاري التحضير":"تم التحضير")+").\nلو حذفتها هيتحذف سجل التحضير وأصنافه معاها، ومش هيرجع تاني.\n\nتحذف الفاتورة وسجل التحضير؟";
-  if(!confirm(msg))return;
+  const okDelete=await uiConfirm({title:"حذف الفاتورة",message:msg,okText:"احذف نهائيًا",cancelText:"إلغاء",danger:true});
+  if(!okDelete)return;
   showAppLoading("جارٍ حذف الفاتورة...");
   try{
     if(prepOrders.length){const d1=await supabaseClient.from("order_items").delete().in("order_id",prepOrders);if(d1.error)throw d1.error;}
@@ -1797,6 +1956,7 @@ function startNewInvoice(scroll=true){
   renderInvoice();
   updateHistoryCurrent();
   renderRevisionBar();
+  setSaveState("");
   /* الفاتورة الجديدة تفتح في شاشة الفاتورة نفسها، مش جوه قايمة الفواتير */
   document.querySelectorAll(".app-subscreen.open").forEach(x=>x.classList.remove("open"));
   document.querySelectorAll(".app-subscreen").forEach(x=>x.setAttribute("aria-hidden","true"));
@@ -1807,16 +1967,17 @@ function startNewInvoice(scroll=true){
 }
 
 async function saveInvoiceManually(){
-  if(!validateInvoiceBasics())return;
+  if(!(await validateInvoiceBasics()))return;
   showAppLoading("جارٍ حفظ الفاتورة...");
   try{
     const id=await saveCurrentInvoiceToSupabase();
     if(!id){ alert("أضف صنفًا واحدًا على الأقل ثم احفظ الفاتورة."); return; }
     updateHistoryCurrent();
     renderRevisionBar();
+    setSaveState("saved", invoiceNumber);
     showToast(currentRevision&&currentRevision.status==="pending"
-      ? "اتحفظت الفاتورة. وفيها تعديل محتاج يتبعت للتحضير — الزرار فوق."
-      : "اتحفظت الفاتورة.");
+      ? "اتحفظت الفاتورة رقم "+invoiceNumber+". وفيها تعديل محتاج يبعت للتحضير — الزرار فوق."
+      : "اتحفظت الفاتورة رقم "+invoiceNumber+".");
     if(getComputedStyle(document.getElementById("invoiceHistoryCard")).display!=="none") await loadInvoiceHistory();
   }catch(err){
     console.error("saveInvoiceManually:",err);
@@ -2175,7 +2336,7 @@ function addSelectedProducts(){
     if(!product) return;
     items.push({id:nextId++,code:product.code,name:product.name,price:product.price,qty:1,notes:"",image:product.image||""});
   });
-  renderItems(); renderInvoice(); closeProductPicker();
+  renderItems(); renderInvoice(); closeProductPicker(); markInvoiceDirty();
 }
 function prepareNewProduct(){
   document.getElementById("productManageArea").style.display = "block";
@@ -2234,6 +2395,7 @@ function removeItem(id){
   items = items.filter(i => i.id !== id);
   renderItems();
   renderInvoice();
+  markInvoiceDirty();
 }
 
 function selectProduct(id, code){
@@ -2247,6 +2409,7 @@ function selectProduct(id, code){
   item.qty = 1;
   renderItems();
   renderInvoice();
+  markInvoiceDirty();
 }
 
 function updateName(id, val){
@@ -2254,6 +2417,7 @@ function updateName(id, val){
   if(!item) return;
   item.name = val;
   renderInvoice();
+  markInvoiceDirty();
 }
 
 function moveItem(id, direction){
@@ -2309,6 +2473,7 @@ function updateQty(id, val){
   if(input && String(input.value) !== String(n)) input.value = String(n);
   updateRowTotal(id);
   renderInvoice();
+  markInvoiceDirty();
 }
 
 function updatePrice(id, val){
@@ -2317,6 +2482,7 @@ function updatePrice(id, val){
   item.price = Math.max(0, parseFloat(val) || 0);
   updateRowTotal(id);
   renderInvoice();
+  markInvoiceDirty();
 }
 
 function updateNotes(id, val){
@@ -2324,6 +2490,7 @@ function updateNotes(id, val){
   if(!item) return;
   item.notes = val;
   renderInvoice();
+  markInvoiceDirty();
 }
 
 function updateDiscount(val){
@@ -2338,6 +2505,7 @@ function updateDiscount(val){
   if(el && raw !== "" && (isNaN(parseFloat(raw)) || parseFloat(raw) > 100 || parseFloat(raw) < 0)) el.value = String(pct);
   renderTotals();
   renderInvoice();
+  markInvoiceDirty();
 }
 
 function renderTotals(){
@@ -2410,9 +2578,13 @@ function restoreShippingDataFromLocal(){
   }catch(e){}
 }
 
-function clearInvoice(){
+async function clearInvoice(){
   if(items.length===0)return;
-  if(confirm("مسح جميع الأصناف؟")){items=[];currentInvoiceId=null;currentOrderId=null;renderItems();renderInvoice();updateHistoryCurrent();}
+  const okClear=await uiConfirm({title:"مسح الكل",message:"هتتمسح كل الأصناف اللي في الشاشة وتبدأ فاتورة جديدة.\nلو الفاتورة دي محفوظة قبل كده، نسختها المحفوظة مش هتتمسح.",okText:"امسح",cancelText:"إلغاء",danger:true});
+  if(!okClear)return;
+  items=[];currentInvoiceId=null;currentOrderId=null;currentRevision=null;
+  renderItems();renderInvoice();updateHistoryCurrent();renderRevisionBar();setSaveState("");
+  showToast("اتمسحت الأصناف — ابدأ فاتورة جديدة.","ok");
 }
 
 /* =========================================================
@@ -2873,9 +3045,7 @@ const ORDER_STATUS_LABELS = {
 
 function formatOrderDate(value){
   if(!value) return "—";
-  const d=new Date(value);
-  if(Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString("ar-EG",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+  return fmtDateTimeLatin(value);
 }
 
 function orderStatusClass(status){
@@ -2903,7 +3073,7 @@ function getOrderPayload(){
 
 async function createOrderFromCurrentInvoice(){
   if(!items.some(i=>i.code)){alert("أضف صنفًا واحدًا على الأقل قبل الإرسال للتحضير.");return;}
-  if(!validateInvoiceBasics())return;
+  if(!(await validateInvoiceBasics()))return;
   if(currentInvoiceId&&currentRevision&&currentRevision.status==="pending"){await sendPendingRevisionToPreparation(currentInvoiceId);return;}
   try{
     if(!currentInvoiceId){const savedId=await saveCurrentInvoiceToSupabase();if(!savedId){alert("تعذر حفظ الفاتورة قبل إرسالها للتحضير.");return;}}
@@ -2921,8 +3091,8 @@ async function createOrderFromCurrentInvoice(){
     const dr=await supabaseClient.from("order_items").delete().eq("order_id",orderId);if(dr.error)throw dr.error;
     const rows=items.filter(x=>x.code).map((x,i)=>{const p=getProducts().find(y=>y.code===x.code);return {order_id:orderId,product_id:p?.id||null,code:x.code||"",name:x.name||p?.name||"",quantity:Number(x.qty)||1,notes:x.notes||"",sort_order:i,prepared:false,action:"prepare"};});
     const ir=await supabaseClient.from("order_items").insert(rows);if(ir.error)throw ir.error;
-    await loadInvoiceHistory();document.getElementById("ordersCard").style.display="block";await loadOrders();await sendOrderPushNotification(orderId,"new",inv.data.invoice_number);
-    alert("تم إرسال الفاتورة رقم "+inv.data.invoice_number+" للتحضير.");
+    await loadInvoiceHistory();refreshHistoryIfOpen();document.getElementById("ordersCard").style.display="block";await loadOrders();await sendOrderPushNotification(orderId,"new",inv.data.invoice_number);
+    showToast("تم إرسال الفاتورة رقم "+inv.data.invoice_number+" للتحضير — حالة السجل بقت «جاري التحضير».","ok");
   }catch(err){console.error("createOrderFromCurrentInvoice:",err);alert("تعذر إرسال الفاتورة للتحضير.");}
 }
 
@@ -3039,10 +3209,26 @@ function renderOrders(){
   const list=document.getElementById("ordersList");if(!list)return;
   const isPreparer=document.body.classList.contains("preparer-mode");
   const filter=document.getElementById("ordersFilter")?.value||"all";
+  const dateFilter=document.getElementById("ordersDateFilter")?.value||"all";
+  const total=ordersCache.length;
   let rows=ordersCache.filter(o=>isPreparer ? (o.status==="preparing") : (filter==="all"||o.status===filter));
-  if(!rows.length){list.innerHTML='<div class="history-empty">'+(isPreparer?"لا توجد طلبات قيد التحضير حاليًا.":"لا توجد فواتير في هذه الحالة.")+'</div>';return;}
+  if(!isPreparer && dateFilter!=="all"){
+    rows=rows.filter(o=>{const n=daysAgoCount(o.created_at);return dateFilter==="today"?n===0:dateFilter==="7"?n<=6:dateFilter==="30"?n<=29:true;});
+  }
+  const countEl=document.getElementById("ordersCount");
+  if(countEl){
+    if(isPreparer){countEl.textContent="";}
+    else{
+      const filterName=filter==="preparing"?"جاري التحضير":filter==="completed"?"تم التحضير":"كل الطلبات";
+      const dateName=dateFilter==="today"?"النهاردة":dateFilter==="7"?"آخر ٧ أيام":dateFilter==="30"?"آخر ٣٠ يوم":"كل التواريخ";
+      countEl.textContent="ظاهر "+rows.length+" من "+total+" طلب — "+filterName+" / "+dateName;
+    }
+  }
+  if(!rows.length){list.innerHTML='<div class="history-empty">'+(isPreparer?"لا توجد طلبات قيد التحضير حاليًا.":(total?"مفيش طلبات بالفلتر ده. جرّب «كل الطلبات» و«كل التواريخ».":"لا توجد طلبات محفوظة بعد."))+'</div>';return;}
   const unackedCount=isPreparer?rows.filter(o=>isUnackedRevision(o)).length:0;
-  list.innerHTML=(unackedCount?'<div class="prep-rev-summary">⚠️ فيه تعديل على '+unackedCount+' فاتورة — راجعها تحت قبل ما تخلّص التحضير</div>':'')+rows.map(o=>{
+  const groups=new Map();
+  rows.forEach(o=>{const k=dayGroupLabel(o.created_at);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);});
+  const rowsHtml=[...groups.entries()].map(([label,items])=>'<div class="orders-day-head"><span>'+escapeHtml(label)+'</span><span>'+items.length+' طلب</span></div>'+items.map(o=>{
     const sorted=(o.order_items||[]).slice().sort((a,b)=>(a.sort_order||0)-(b.sort_order||0));
     const prepItems=sorted.filter(i=>i.action!=="note");
     /* طلب تعديل فيه سحب/ملاحظة بس: مفيش صنف يتعلّم عليه، لازم يبقى قابل للإنهاء */
@@ -3098,37 +3284,70 @@ function renderOrders(){
       actions='<div class="prep-all-status '+(allPrepared?"ready":"")+'">'+(allPrepared?"✓ كل الأصناف تم إخراجها — جاهز لإنهاء التحضير":"علّم ✓ أمام كل صنف بعد إخراجه")+'</div>'+
         '<button type="button" class="order-action-complete" '+(allPrepared?"":"disabled ")+'onclick="completeOrder(&quot;'+o.id+'&quot;)">✓ تم التحضير</button>';
     }else{
-      actions='<button type="button" class="order-action-delete" onclick="deleteOrder(&quot;'+o.id+'&quot;)">حذف</button>';
+      actions=(o.status==="completed"&&daysAgoCount(o.completed_at||o.updated_at||o.created_at)<=7?'<button type="button" class="order-action-undo" onclick="undoCompleteOrder(&quot;'+o.id+'&quot;)">↩ رجوع للتحضير</button>':'')+
+        '<button type="button" class="order-action-delete" onclick="deleteOrder(&quot;'+o.id+'&quot;)">حذف</button>';
     }
-    return '<div class="order-row" data-order-id="'+escapeHtml(o.id)+'"><div class="order-row-main"><div><div class="order-number">فاتورة '+escapeHtml(o.order_number)+'</div><div class="order-client">العميل: '+escapeHtml(o.client_name||"بدون اسم")+'</div><div class="order-meta">'+(isPreparer?"":"رقم العميل: "+escapeHtml(o.client_phone||"")+" — ")+"الحالة: "+escapeHtml(status)+'</div></div><span class="order-status '+orderStatusClass(o.status)+'">'+escapeHtml(status)+'</span></div>'+revBanner+'<div class="order-items-preview">'+itemsHtml+'</div>'+revSent+'<div class="order-actions">'+actions+'</div></div>';
-  }).join("");
+    return '<div class="order-row" data-order-id="'+escapeHtml(o.id)+'"><div class="order-row-main"><div><div class="order-number">فاتورة '+escapeHtml(o.order_number)+'</div><div class="order-client">العميل: '+escapeHtml(o.client_name||"بدون اسم")+'</div><div class="order-meta">'+(isPreparer?"":(o.client_phone?"رقم العميل: "+escapeHtml(o.client_phone)+" — ":""))+"الحالة: "+escapeHtml(status)+'</div><div class="order-meta order-meta-date">'+escapeHtml(formatOrderDate(o.created_at))+'</div></div><span class="order-status '+orderStatusClass(o.status)+'">'+escapeHtml(status)+'</span></div>'+revBanner+'<div class="order-items-preview">'+itemsHtml+'</div>'+revSent+'<div class="order-actions">'+actions+'</div></div>';
+  }).join("")).join("");
+  list.innerHTML=(unackedCount?'<div class="prep-rev-summary">⚠️ فيه تعديل على '+unackedCount+' فاتورة — راجعها تحت قبل ما تخلّص التحضير</div>':'')+rowsHtml;
 }
 async function setOrderStatus(id,status){
   try{
     if(status==="completed"){
       const order=ordersCache.find(o=>o.id===id);
       const its=(order?.order_items||[]).filter(i=>i.action!=="note");
-      if(its.length && !its.every(i=>!!i.prepared)){alert("لا يمكن إنهاء التحضير قبل تعليم ✓ على كل الأصناف.");return;}
+      if(its.length && !its.every(i=>!!i.prepared)){appAlert("لا يمكن إنهاء التحضير قبل تعليم ✓ على كل الأصناف.","err");return false;}
     }
     const q=await supabaseClient.from("orders").update({status:status,completed_at:status==="completed"?new Date().toISOString():null}).eq("id",id);
     if(q.error)throw q.error;
     if(status==="completed"){const order=ordersCache.find(o=>o.id===id);if(order&&order.revision)prepAckSet(id,order.revision.id);if(order)await sendOrderPushNotification(id,"completed",order.order_number);if(order?.revision_id){const rq=await supabaseClient.from("invoice_revisions").update({status:"completed"}).eq("id",order.revision_id);if(rq.error)throw rq.error;}}
     await loadOrders();
-    if(getComputedStyle(document.getElementById("invoiceHistoryCard")).display!=="none")await loadInvoiceHistory();
-  }catch(err){console.error("setOrderStatus:",err);alert("تعذر تحديث حالة التحضير.");}
+    refreshHistoryIfOpen();
+    return true;
+  }catch(err){console.error("setOrderStatus:",err);appAlert("تعذر تحديث حالة التحضير.","err");return false;}
 }
-async function completeOrder(id){await setOrderStatus(id,"completed");}
+async function completeOrder(id){
+  const order=ordersCache.find(o=>o.id===id);
+  const no=order?.order_number||"";
+  const okDone=await uiConfirm({title:"إنهاء التحضير",message:"هتقفل تحضير الفاتورة "+no+" وتختفي من قايمة التحضير.\nلو حصل غلط، فيه زرار «رجوع» هيظهر لك بعد الإنهاء على طول، وكذلك من «الطلبات» عند المدير.",okText:"✓ تم التحضير",cancelText:"لسه",danger:false});
+  if(!okDone)return;
+  const done=await setOrderStatus(id,"completed");
+  if(done){
+    showToast("تم إنهاء تحضير الفاتورة "+no+".",12000,"ok",{label:"↩ رجوع",fn:function(){undoCompleteOrder(id,true);}});
+  }
+}
+async function undoCompleteOrder(id,silent){
+  const order=ordersCache.find(o=>o.id===id);
+  const no=order?.order_number||"";
+  if(!silent){
+    const okUndo=await uiConfirm({title:"رجوع للتحضير",message:"هترجع الفاتورة "+no+" لحالة «جاري التحضير» تاني، والمحضر هيشوفها.",okText:"↩ رجوع للتحضير",cancelText:"إلغاء"});
+    if(!okUndo)return;
+  }
+  try{
+    const q=await supabaseClient.from("orders").update({status:"preparing",completed_at:null}).eq("id",id);
+    if(q.error)throw q.error;
+    if(order?.revision_id){const rq=await supabaseClient.from("invoice_revisions").update({status:"sent"}).eq("id",order.revision_id);if(rq.error)throw rq.error;}
+    await loadOrders();refreshHistoryIfOpen();
+    showToast("رجعت الفاتورة "+no+" لجاري التحضير.","ok");
+  }catch(err){console.error("undoCompleteOrder:",err);appAlert("تعذر الرجوع. جرّب تاني.","err");}
+}
 async function deleteOrder(id){
-  const order=ordersCache.find(o=>o.id===id);if(!order)return;if(!confirm("حذف سجل التحضير للفاتورة "+(order.order_number||"")+"؟"))return;
-  const q=await supabaseClient.from("orders").delete().eq("id",id);if(q.error){console.error("deleteOrder:",q.error);alert("تعذر حذف سجل التحضير.");return;}
-  await loadOrders();if(getComputedStyle(document.getElementById("invoiceHistoryCard")).display!=="none")await loadInvoiceHistory();
+  const order=ordersCache.find(o=>o.id===id);if(!order)return;
+  const okDel=await uiConfirm({title:"حذف سجل التحضير",message:"هيتحذف سجل التحضير للفاتورة "+(order.order_number||"")+" وأصنافه.\nالفاتورة نفسها مش هتتحذف، بس سجل التحضير مش هيرجع تاني.",okText:"احذف السجل",cancelText:"إلغاء",danger:true});
+  if(!okDel)return;
+  try{
+    const di=await supabaseClient.from("order_items").delete().eq("order_id",id);if(di.error)throw di.error;
+    const q=await supabaseClient.from("orders").delete().eq("id",id);if(q.error)throw q.error;
+    await loadOrders();refreshHistoryIfOpen();
+    showToast("اتحذف سجل التحضير.","ok");
+  }catch(err){console.error("deleteOrder:",err);appAlert("تعذر حذف سجل التحضير.","err");}
 }
 
 function setupOrdersRealtime(){
   if(ordersRealtimeChannel || !supabaseClient) return;
   ordersRealtimeChannel=supabaseClient.channel("orders-live")
-    .on("postgres_changes",{event:"*",schema:"public",table:"orders"},async()=>{await loadOrders();if(getComputedStyle(document.getElementById("invoiceHistoryCard")).display!=="none")await loadInvoiceHistory();})
-    .on("postgres_changes",{event:"*",schema:"public",table:"invoice_revisions"},async()=>{if(getComputedStyle(document.getElementById("invoiceHistoryCard")).display!=="none")await loadInvoiceHistory();})
+    .on("postgres_changes",{event:"*",schema:"public",table:"orders"},async()=>{await loadOrders();refreshHistoryIfOpen();})
+    .on("postgres_changes",{event:"*",schema:"public",table:"invoice_revisions"},async()=>{refreshHistoryIfOpen();})
     .subscribe(status=>console.log("orders realtime:",status));
 }
 
@@ -3208,6 +3427,14 @@ async function init(){
     if(el) el.addEventListener("input",saveShippingDataToLocal);
   });
 
+  /* الزرارين الأساسيين جنب بعض بدل ما ياخدوا سطرين */
+  try{
+    const hr=document.querySelector(".history-toggle-row");
+    const ob=document.querySelector(".orders-toggle-row .btn-orders");
+    const orow=document.querySelector(".orders-toggle-row");
+    if(hr&&ob){hr.appendChild(ob);if(orow)orow.style.display="none";}
+  }catch(e){console.warn("mergeTopButtons:",e);}
+
   loadProductCatalog();
 
   generateInvoiceNumber();
@@ -3225,8 +3452,8 @@ async function init(){
   const contactsSearchEl=document.getElementById("contactsSearch");
   const notesEl=document.getElementById("notesInput");
   const historySearchEl=document.getElementById("invoiceHistorySearch");
-  if(clientNameEl) clientNameEl.addEventListener("input",()=>{selectedClientId=null;renderInvoice();});
-  if(clientPhoneEl) clientPhoneEl.addEventListener("input",()=>{selectedClientId=null;renderInvoice();});
+  if(clientNameEl) clientNameEl.addEventListener("input",()=>{selectedClientId=null;renderInvoice();markInvoiceDirty();});
+  if(clientPhoneEl) clientPhoneEl.addEventListener("input",()=>{selectedClientId=null;renderInvoice();markInvoiceDirty();});
   if(clientPhoneEl) clientPhoneEl.addEventListener("blur",()=>{
     const v=String(clientPhoneEl.value||"").trim();
     if(!v) return;
@@ -3234,7 +3461,7 @@ async function init(){
     clientPhoneEl.value=(v.trim().startsWith("+")?"+":"")+digits;
   });
   if(contactsSearchEl) contactsSearchEl.addEventListener("input",e=>renderContacts(e.target.value));
-  if(notesEl) notesEl.addEventListener("input",renderInvoice);
+  if(notesEl) notesEl.addEventListener("input",()=>{renderInvoice();markInvoiceDirty();});
   if(historySearchEl) historySearchEl.addEventListener("input",e=>renderInvoiceHistory(e.target.value));
 
   // المزامنة اختيارية ولا تمنع تشغيل التطبيق.
@@ -3354,7 +3581,8 @@ async function authSetPassword(ev){
   return false;
 }
 async function authLogout(){
-  if(!confirm("تسجيل الخروج من هذا الجهاز؟"))return;
+  const okOut=await uiConfirm({title:"تسجيل الخروج",message:"هتخرج من التطبيق على الجهاز ده. البيانات محفوظة على السيرفر.",okText:"اخرج",cancelText:"إلغاء"});
+  if(!okOut)return;
   var cli=authClient();
   try{if(cli)await cli.auth.signOut();}catch(e){console.warn("signOut:",e);}
   try{location.replace(location.pathname+location.search);}catch(e){location.reload();}
@@ -3386,6 +3614,16 @@ async function authBoot(){
 
 document.addEventListener("DOMContentLoaded", authBoot);
 </script>
+<div id="uiDialog" class="ui-dialog" aria-hidden="true">
+  <div class="ui-dialog-card" role="dialog" aria-modal="true" aria-labelledby="uiDialogTitle">
+    <div class="ui-dialog-title" id="uiDialogTitle">تأكيد</div>
+    <div class="ui-dialog-body" id="uiDialogBody"></div>
+    <div class="ui-dialog-actions">
+      <button type="button" class="ui-dialog-cancel" onclick="uiDialogAnswer(false)">إلغاء</button>
+      <button type="button" class="ui-dialog-ok" id="uiDialogOk" onclick="uiDialogAnswer(true)">تأكيد</button>
+    </div>
+  </div>
+</div>
 <div id="appLoading"><div class="app-loading-card"><span class="app-spinner"></span><span id="appLoadingText">جارٍ التنفيذ...</span></div></div>
 <div id="appToast" role="status"></div>
 
