@@ -748,6 +748,19 @@ body.preparer-mode .prep-role-switch{display:inline-block}
 .role-switch-inline{background:#fff!important;border:1px solid #e6ddca!important;color:#1c2b4a!important;border-radius:999px!important;padding:7px 12px!important;font-family:inherit!important;font-size:11.5px!important;font-weight:800!important;cursor:pointer}
 @media(max-width:480px){.role-buttons{grid-template-columns:1fr}}
 
+
+/* ===== المرحلة ٦: ملاحظات الصنف ظاهرة قدام كل صنف ===== */
+.item-note-box{margin-top:9px}
+.item-note-line{display:flex;width:100%;box-sizing:border-box;gap:8px;align-items:flex-start;text-align:right;background:#fffdf6;border:1px dashed #e0cfa6;border-radius:10px;padding:9px 11px;font-family:inherit;font-size:13px;font-weight:800;color:#76511a;cursor:pointer;line-height:1.75}
+.item-note-box.has .item-note-line{background:#fff7e8;border-style:solid;border-color:#efd39b;color:#6b4a12}
+.item-note-box.empty .item-note-line{color:#9a9187;font-weight:700;border-color:#e6ddca;background:#fcfaf4}
+.item-note-ico{flex:0 0 auto}
+.item-note-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.item-note-act{flex:0 0 auto;font-size:11.5px;font-weight:800;color:#9c5a28;background:#fff;border:1px solid #efd39b;border-radius:999px;padding:3px 9px}
+.item-note-editor{display:none;margin-top:7px}
+.item-note-editor textarea{width:100%;box-sizing:border-box;font-family:inherit;font-size:13.5px;font-weight:700;line-height:1.8;padding:10px 11px;border:1px solid var(--orange);border-radius:10px;background:#fff;color:#241f1a;min-height:66px;resize:vertical}
+.item-note-done{margin-top:6px;background:var(--navy);color:#fff;border:0;border-radius:9px;padding:9px 14px;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer}
+
   /* ===== Android APK: اختيار وضع التطبيق ===== */
   .native-role-gate{position:fixed;inset:0;z-index:20000;display:none;align-items:center;justify-content:center;padding:18px;background:linear-gradient(135deg,#1c2b4a,#233658)}
   .native-role-gate.open{display:flex}
@@ -2603,6 +2616,33 @@ function updateNotes(id, val){
   renderInvoice();
   markInvoiceDirty();
 }
+/* ملاحظة الصنف: سطر ظاهر تحت الصنف، والضغط عليه بيفتح خانة الكتابة في مكانها */
+function toggleItemNote(id, force){
+  const ed=document.getElementById("itemNoteEditor-"+id);
+  if(!ed) return;
+  const open=(force===undefined)?(ed.style.display==="none"||!ed.style.display):!!force;
+  ed.style.display=open?"block":"none";
+  if(open){
+    const ta=ed.querySelector("textarea");
+    if(ta){
+      ta.focus();
+      try{ta.setSelectionRange(ta.value.length,ta.value.length);}catch(e){}
+      ta.style.height="auto";ta.style.height=(ta.scrollHeight+6)+"px";
+    }
+  }
+}
+function syncItemNote(id){
+  const item=items.find(i=>i.id===id);if(!item)return;
+  const t=document.getElementById("itemNoteText-"+id);
+  const box=t?t.closest(".item-note-box"):null;
+  const v=String(item.notes||"").trim();
+  if(t)t.textContent=v||"إضافة ملاحظة للصنف";
+  if(box){box.classList.toggle("has",!!v);box.classList.toggle("empty",!v);}
+  const act=box?box.querySelector(".item-note-act"):null;
+  if(act)act.textContent=v?"✏️ تعديل":"＋";
+  const ta=document.querySelector("#itemNoteEditor-"+id+" textarea");
+  if(ta){ta.style.height="auto";ta.style.height=(ta.scrollHeight+6)+"px";}
+}
 
 function updateDiscount(val){
   const raw = String(val == null ? "" : val).trim();
@@ -2733,6 +2773,17 @@ function itemCardHTML(item){
       <input class="item-name-input" type="text" value="${escapeHtml(item.name)}"
              oninput="updateName(${item.id}, this.value)" placeholder="اسم الصنف">
     </div>
+    <div class="item-note-box ${String(item.notes||"").trim()?"has":"empty"}">
+      <button type="button" class="item-note-line" onclick="toggleItemNote(${item.id})">
+        <span class="item-note-ico">📝</span>
+        <span class="item-note-text" id="itemNoteText-${item.id}">${String(item.notes||"").trim()?escapeHtml(item.notes):"إضافة ملاحظة للصنف"}</span>
+        <span class="item-note-act">${String(item.notes||"").trim()?"✏️ تعديل":"＋"}</span>
+      </button>
+      <div class="item-note-editor" id="itemNoteEditor-${item.id}">
+        <textarea oninput="updateNotes(${item.id}, this.value);syncItemNote(${item.id})" placeholder="مثال: ١ أسود ١ أبيض — أي تفاصيل تخص الصنف ده">${escapeHtml(item.notes)}</textarea>
+        <button type="button" class="item-note-done" onclick="toggleItemNote(${item.id},false)">تم</button>
+      </div>
+    </div>
     <div class="item-grid">
       <div class="item-field">
         <label>الكمية</label>
@@ -2746,10 +2797,6 @@ function itemCardHTML(item){
         <label>الإجمالي</label>
         <div class="item-total">${formatMoney(calculateItemTotal(item))}</div>
       </div>
-    </div>
-    <div class="item-field item-notes-field">
-      <label>ملاحظات على الصنف</label>
-      <textarea oninput="updateNotes(${item.id}, this.value)" placeholder="ملاحظة خاصة بهذا الصنف (اختياري)...">${escapeHtml(item.notes)}</textarea>
     </div>
   </div>`;
 }
