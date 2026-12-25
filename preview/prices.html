@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الأصيل — إدارة الأصناف والأسعار</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--navy:#1c2b4a;--orange:#c9822f;--bg:#f6f4ef;--border:#e6ddca;--ink:#241f1a;--ok:#238b57;--danger:#b3452f;--muted:#77706a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Cairo,Tahoma,sans-serif}.wrap{max-width:1100px;margin:auto;padding:18px 14px 50px}
+.head{background:linear-gradient(135deg,#1c2b4a,#233658);color:#fff;border-radius:16px;padding:22px;margin-bottom:16px}.head h1{margin:0 0 5px;font-size:23px}.head p{margin:0;color:#d9e0ee;font-size:13px}
+.card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:15px;margin-bottom:15px}
+.toolbar{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}.search{width:100%;font:inherit;padding:11px 13px;border:1px solid var(--border);border-radius:10px}.status{font-size:12px;font-weight:700;color:var(--ok);white-space:nowrap}
+.actions{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.btn{border:0;border-radius:9px;padding:9px 14px;font:inherit;font-weight:800;cursor:pointer}.btn-primary{background:var(--orange);color:#fff}.btn-secondary{background:#edf0f5;color:var(--navy)}.btn-danger{background:#f9e9e5;color:var(--danger)}.btn:disabled{opacity:.5;cursor:not-allowed}
+.add-box{display:none;background:#fbfaf7;border:1px dashed var(--border);border-radius:12px;padding:13px;margin-top:12px}.add-box.open{display:block}.form-grid{display:grid;grid-template-columns:150px 1fr 150px auto;gap:9px;align-items:end}.field label{display:block;font-size:12px;font-weight:800;margin:0 0 5px;color:var(--navy)}input{font:inherit;border:1px solid var(--border);border-radius:8px;padding:9px;width:100%;background:#fff}
+.table-wrap{overflow:auto}.row{display:grid;grid-template-columns:82px 86px minmax(190px,1fr) 130px 235px;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid #eee8dc;min-width:850px}
+.thumb{width:58px;height:58px;border-radius:9px;object-fit:cover;background:#f3efe4;border:1px solid var(--border)}
+.no-thumb{width:58px;height:58px;border-radius:9px;background:#f3efe4;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:22px}
+.image-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.file-label{display:inline-flex;align-items:center;justify-content:center;background:#edf0f5;color:var(--navy);border:1px solid #d9dee8;border-radius:8px;padding:7px 9px;font:inherit;font-weight:800;cursor:pointer}
+.file-label input{display:none}
+.image-msg{font-size:10px;color:var(--ok);font-weight:700;display:block;width:100%}.row.headrow{font-weight:800;color:var(--navy);padding-top:0}.code{font-weight:800;color:var(--navy)}.price{font-weight:800}.row-actions{display:flex;gap:5px;align-items:center}.save{background:var(--orange);color:#fff;border:0;border-radius:8px;padding:8px 10px;font:inherit;font-weight:800;cursor:pointer}.delete{background:#fff;border:1px solid #e8c5bc;color:var(--danger);border-radius:8px;padding:7px 9px;font:inherit;font-weight:800;cursor:pointer}.save:disabled,.delete:disabled{opacity:.45;cursor:not-allowed}.msg{font-size:11px;color:var(--ok);font-weight:700}.empty{text-align:center;padding:25px;color:var(--muted)}.hint{font-size:12px;color:var(--muted);margin-top:8px}.danger-note{color:var(--danger);font-weight:700}
+@media(max-width:700px){.toolbar{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr 1fr}.form-grid .wide{grid-column:1/-1}.actions{justify-content:stretch}.actions .btn{flex:1}.head h1{font-size:20px}}
+/* ===== بوابة الدخول ===== */
+#authGate{position:fixed;inset:0;z-index:30000;background:#f6f4ef;display:none;align-items:center;justify-content:center;padding:22px;overflow:auto;-webkit-overflow-scrolling:touch}
+#authGate.open{display:flex}
+#authGate .auth-card{background:#fff;border:1px solid #e6ddca;border-radius:16px;padding:22px 20px;width:100%;max-width:350px;box-shadow:0 10px 30px rgba(28,43,74,.14);font-family:'Cairo',Tahoma,sans-serif}
+#authGate h1{font-size:19px;margin:0 0 4px;color:#1c2b4a;font-weight:800}
+#authGate .auth-sub{margin:0 0 16px;font-size:12px;color:#79706e;line-height:1.7}
+#authGate .auth-field{margin-bottom:12px}
+#authGate .auth-field label{display:block;font-size:12px;font-weight:800;margin-bottom:5px;color:#1c2b4a}
+#authGate .auth-field input{width:100%;font-family:inherit;font-size:15px;padding:11px 12px;border:1px solid #e6ddca;border-radius:9px;background:#fff;color:#241f1a;box-sizing:border-box}
+#authGate .auth-btn{width:100%;border:0;border-radius:10px;padding:12px;font-family:inherit;font-size:15px;font-weight:800;background:#c9822f;color:#fff;cursor:pointer;margin-top:2px}
+#authGate .auth-btn:disabled{opacity:.6;cursor:not-allowed}
+#authGate .auth-link{display:block;width:100%;text-align:center;margin-top:12px;font-family:inherit;font-size:12px;font-weight:800;color:#9c5a28;text-decoration:underline;background:none;border:0;cursor:pointer}
+#authGate .auth-msg{font-size:12px;font-weight:700;margin-top:10px;min-height:18px;text-align:center;color:#79706e;line-height:1.6}
+#authGate .auth-msg.err{color:#b3452f}
+#authGate .auth-msg.ok{color:#238b57}
+#authLogout{position:fixed;bottom:10px;left:10px;z-index:29999;background:rgba(255,255,255,.92);border:1px solid #e6ddca;color:#79706e;font-family:'Cairo',Tahoma,sans-serif;font-size:11px;font-weight:800;padding:6px 11px;border-radius:999px;cursor:pointer;display:none;box-shadow:0 2px 8px rgba(28,43,74,.08)}
+#authLogout.show{display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="head"><h1>الأصيل — إدارة الأصناف والأسعار</h1><p>تعديل وإضافة وحذف الأصناف من الكتالوج المركزي. التغييرات تنعكس تلقائيًا على التطبيق المتصل بقاعدة البيانات.</p></header>
+
+<section class="card">
+  <div class="toolbar">
+    <input id="search" class="search" placeholder="ابحث بالكود أو اسم الصنف..." oninput="render()">
+    <div id="status" class="status">جاري التحميل...</div>
+  </div>
+  <div class="actions" style="margin-top:10px">
+    <button class="btn btn-primary" onclick="toggleAdd()">＋ إضافة صنف جديد</button>
+    <button class="btn btn-secondary" onclick="load()">↻ تحديث</button>
+    <button class="btn btn-secondary" onclick="syncNow()">🔄 مزامنة الآن</button>
+  </div>
+
+  <div id="addBox" class="add-box">
+    <div class="form-grid">
+      <div class="field"><label>كود الصنف *</label><input id="newCode" placeholder="مثال: 11-1"></div>
+      <div class="field"><label>اسم الصنف *</label><input id="newName" placeholder="اسم المنتج" class="wide"></div>
+      <div class="field"><label>السعر *</label><input id="newPrice" type="number" min="0" step="0.01" placeholder="0"></div>
+      <div class="actions"><button id="addBtn" class="btn btn-primary" onclick="addProduct()">إضافة</button><button class="btn btn-secondary" onclick="toggleAdd(false)">إلغاء</button></div>
+    </div>
+    <div class="hint">من هنا يمكنك رفع صورة مركزية للصنف. بعد رفعها وحفظها في قاعدة البيانات ستظهر تلقائيًا على الأجهزة المتصلة.</div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="table-wrap">
+    <div class="row headrow"><div>الكود</div><div>الصورة</div><div>اسم الصنف</div><div>السعر</div><div>الإجراءات</div></div>
+    <div id="list"></div>
+  </div>
+  <div class="hint"><span class="danger-note">تنبيه:</span> هذه الصفحة محمية بكلمة مرور؛ لازم تسجيل الدخول الأول لتعديل أو إضافة أو حذف الأصناف.</div>
+</section>
+</div>
+
+<div id="authGate" class="open" aria-hidden="false">
+  <div class="auth-card">
+    <div id="authLoginView">
+      <h1>الأصيل</h1>
+      <p class="auth-sub">سجّل الدخول للمتابعة</p>
+      <form id="authLoginForm" onsubmit="return authLogin(event)">
+        <div class="auth-field"><label for="authEmail">البريد الإلكتروني</label><input id="authEmail" type="email" autocomplete="username" inputmode="email" dir="ltr" required></div>
+        <div class="auth-field"><label for="authPass">كلمة المرور</label><input id="authPass" type="password" autocomplete="current-password" required></div>
+        <button id="authLoginBtn" class="auth-btn" type="submit">دخول</button>
+      </form>
+      <button type="button" class="auth-link" onclick="authForgot()">نسيت الباسورد</button>
+      <div class="auth-msg" id="authLoginMsg"></div>
+    </div>
+    <div id="authSetView" style="display:none">
+      <h1>تعيين كلمة المرور</h1>
+      <p class="auth-sub">اكتب كلمة مرور جديدة لحسابك، وبعدها تدخل على طول.</p>
+      <form id="authSetForm" onsubmit="return authSetPassword(event)">
+        <div class="auth-field"><label for="authNewPass">كلمة المرور الجديدة</label><input id="authNewPass" type="password" autocomplete="new-password" minlength="6" required></div>
+        <div class="auth-field"><label for="authNewPass2">تأكيد كلمة المرور</label><input id="authNewPass2" type="password" autocomplete="new-password" minlength="6" required></div>
+        <button id="authSetBtn" class="auth-btn" type="submit">حفظ ومتابعة</button>
+      </form>
+      <div class="auth-msg" id="authSetMsg"></div>
+    </div>
+  </div>
+</div>
+<button id="authLogout" type="button" onclick="authLogout()">تسجيل الخروج</button>
+
+<script>
+const SUPABASE_URL="https://shojdoigxhoybwtpkvam.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY="sb_publishable_M8ayaSDZOZ3MIrbHqyD-0Q_mY6kHSPP";
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+let products=[], saving=new Set(), realtimeChannel=null;
+
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]))}
+function toggleAdd(force){const box=document.getElementById("addBox");const open=force===undefined?!box.classList.contains("open"):force;box.classList.toggle("open",open);if(open)setTimeout(()=>document.getElementById("newCode").focus(),50)}
+function setStatus(t,ok=true){const s=document.getElementById("status");s.textContent=t;s.style.color=ok?"var(--ok)":"var(--danger)"}
+
+async function load(){
+ setStatus("جاري التحميل...",true);
+ const {data,error}=await sb.from("products").select("id,code,name,price,image_url,updated_at").order("code");
+ if(error){setStatus("خطأ في التحميل",false);document.getElementById("list").innerHTML='<div class="empty">تعذر تحميل الأصناف.<br>'+esc(error.message)+'</div>';console.error(error);return}
+ products=data||[];setStatus(products.length+" صنف — متصل");render();
+}
+
+function render(){
+ const q=document.getElementById("search").value.trim().toLowerCase();
+ const list=products.filter(p=>(p.code+" "+p.name).toLowerCase().includes(q));
+ document.getElementById("list").innerHTML=list.length?list.map(p=>`<div class="row" id="r-${p.id}">
+ <div class="code">${esc(p.code)}</div>
+ <div>${p.image_url ? '<img class="thumb" src="'+esc(p.image_url)+'?v='+Date.now()+'" alt="">' : '<div class="no-thumb">📦</div>'}</div>
+ <div><input id="n-${p.id}" value="${esc(p.name)}"></div>
+ <div><input id="p-${p.id}" class="price" type="number" min="0" step="0.01" value="${Number(p.price??0)}"></div>
+ <div class="row-actions">
+   <button class="save" onclick="saveProduct(${p.id})">حفظ</button>
+   <label class="file-label">📷 رفع صورة<input type="file" accept="image/*" onchange="uploadProductImage(${p.id}, this.files[0])"></label>
+   ${p.image_url ? '<button class="delete" onclick="removeProductImage('+p.id+')">إزالة الصورة</button>' : ''}
+   <button class="delete" onclick="deleteProduct(${p.id})">حذف</button>
+   <span class="msg" id="m-${p.id}"></span>
+   <span class="image-msg" id="im-${p.id}"></span>
+ </div>
+ </div>`).join(""):'<div class="empty">لا توجد نتائج.</div>';
+}
+
+function syncNow(){ load(); }
+
+function compressImage(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=e=>{
+      const img=new Image();
+      img.onload=()=>{
+        const max=900;
+        const scale=Math.min(1,max/Math.max(img.width,img.height));
+        const canvas=document.createElement("canvas");
+        canvas.width=Math.max(1,Math.round(img.width*scale));
+        canvas.height=Math.max(1,Math.round(img.height*scale));
+        const ctx=canvas.getContext("2d");
+        ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("تعذر ضغط الصورة")),"image/jpeg",0.86);
+      };
+      img.onerror=()=>reject(new Error("تعذر قراءة الصورة"));
+      img.src=e.target.result;
+    };
+    reader.onerror=()=>reject(new Error("تعذر قراءة الملف"));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadProductImage(id,file){
+  if(!file)return;
+  const p=products.find(x=>x.id===id);
+  if(!p)return;
+  const msg=document.getElementById("im-"+id);
+  if(msg)msg.textContent="جاري الرفع...";
+  try{
+    const blob=await compressImage(file);
+    const path="central/"+encodeURIComponent(p.code)+".jpg";
+    const {error:uploadError}=await sb.storage.from("product-images").upload(path,blob,{upsert:true,contentType:"image/jpeg",cacheControl:"3600"});
+    if(uploadError)throw uploadError;
+    const {data:urlData}=sb.storage.from("product-images").getPublicUrl(path);
+    const image_url=(urlData?.publicUrl||"")+"?v="+Date.now();
+    const {data,error}=await sb.from("products").update({image_url}).eq("id",id).select("id,code,name,price,image_url,updated_at").single();
+    if(error)throw error;
+    const i=products.findIndex(x=>x.id===id);
+    if(i>=0)products[i]=data;
+    render();
+    setStatus("تم رفع الصورة ومزامنتها");
+    if(msg)msg.textContent="تمت المزامنة";
+  }catch(err){
+    console.error(err);
+    if(msg)msg.textContent="فشل الرفع";
+    alert("تعذر رفع الصورة ومزامنتها: "+(err.message||err));
+  }
+}
+
+async function removeProductImage(id){
+  const p=products.find(x=>x.id===id);
+  if(!p)return;
+  if(!confirm("إزالة الصورة المركزية لهذا الصنف؟"))return;
+  try{
+    const path="central/"+encodeURIComponent(p.code)+".jpg";
+    const {error:storageError}=await sb.storage.from("product-images").remove([path]);
+    if(storageError)console.warn("Storage remove:",storageError);
+    const {data,error}=await sb.from("products").update({image_url:null}).eq("id",id).select("id,code,name,price,image_url,updated_at").single();
+    if(error)throw error;
+    const i=products.findIndex(x=>x.id===id);
+    if(i>=0)products[i]=data;
+    render();
+    setStatus("تمت إزالة الصورة ومزامنة التعديل");
+  }catch(err){
+    alert("تعذر إزالة الصورة: "+(err.message||err));
+  }
+}
+
+async function saveProduct(id){
+ if(saving.has("u"+id))return;saving.add("u"+id);
+ const row=document.getElementById("r-"+id),btn=row?.querySelector(".save");
+ if(btn)btn.disabled=true;
+ const name=document.getElementById("n-"+id).value.trim(),price=Number(document.getElementById("p-"+id).value),msg=document.getElementById("m-"+id);
+ if(!name||!Number.isFinite(price)||price<0){if(msg)msg.textContent="بيانات غير صحيحة";saving.delete("u"+id);if(btn)btn.disabled=false;return}
+ const {data,error}=await sb.from("products").update({name,price}).eq("id",id).select("id,code,name,price,updated_at").single();
+ if(error){if(msg)msg.textContent="فشل";alert("لم يتم الحفظ: "+error.message)}
+ else{const i=products.findIndex(p=>p.id===id);if(i>=0)products[i]=data;if(msg){msg.textContent="تم الحفظ";setTimeout(()=>msg.textContent="",1400)}setStatus("تم تحديث الصنف");}
+ saving.delete("u"+id);if(btn)btn.disabled=false;
+}
+
+async function addProduct(){
+ const btn=document.getElementById("addBtn");btn.disabled=true;
+ const code=document.getElementById("newCode").value.trim(),name=document.getElementById("newName").value.trim(),price=Number(document.getElementById("newPrice").value);
+ if(!code||!name||!Number.isFinite(price)||price<0){alert("اكتب الكود والاسم والسعر بشكل صحيح.");btn.disabled=false;return}
+ if(products.some(p=>p.code.trim().toLowerCase()===code.toLowerCase())){alert("هذا الكود موجود بالفعل.");btn.disabled=false;return}
+ const {data,error}=await sb.from("products").insert({code,name,price}).select("id,code,name,price,updated_at").single();
+ if(error){console.error(error);alert("لم تتم إضافة الصنف: "+error.message);btn.disabled=false;return}
+ products.push(data);products.sort((a,b)=>a.code.localeCompare(b.code,"ar",{numeric:true}));render();
+ document.getElementById("newCode").value="";document.getElementById("newName").value="";document.getElementById("newPrice").value="";
+ toggleAdd(false);setStatus("تمت إضافة الصنف");
+ btn.disabled=false;
+}
+
+async function deleteProduct(id){
+ const p=products.find(x=>x.id===id);if(!p)return;
+ if(!confirm('هل أنت متأكد من حذف الصنف "'+p.code+' — '+p.name+'"?\n\nالحذف مركزي وسيختفي من التطبيق بعد المزامنة.'))return;
+ if(saving.has("d"+id))return;saving.add("d"+id);
+ const row=document.getElementById("r-"+id),btn=row?.querySelector(".delete");if(btn)btn.disabled=true;
+ const {error}=await sb.from("products").delete().eq("id",id);
+ if(error){alert("لم يتم الحذف: "+error.message);if(btn)btn.disabled=false}
+ else{products=products.filter(x=>x.id!==id);render();setStatus("تم حذف الصنف");}
+ saving.delete("d"+id);
+}
+
+function realtime(){
+ if(realtimeChannel)sb.removeChannel(realtimeChannel);
+ realtimeChannel=sb.channel("price-editor-sync")
+ .on("postgres_changes",{event:"*",schema:"public",table:"products"},payload=>{
+   if(payload.eventType==="UPDATE"&&payload.new){
+     const i=products.findIndex(p=>p.id===payload.new.id);
+     if(i>=0)products[i]={...products[i],...payload.new};else products.push(payload.new);
+     render();setStatus("تمت مزامنة تعديل من جهاز آخر");
+   } else if(payload.eventType==="INSERT"&&payload.new){
+     if(!products.some(p=>p.id===payload.new.id)){products.push(payload.new);products.sort((a,b)=>a.code.localeCompare(b.code,"ar",{numeric:true}));render()}
+     setStatus("تمت مزامنة صنف جديد");
+   } else if(payload.eventType==="DELETE"&&payload.old){
+     products=products.filter(p=>p.id!==payload.old.id);render();setStatus("تمت مزامنة حذف صنف");
+   }
+ }).subscribe();
+}
+
+/* =========================================================
+   بوابة الدخول — Supabase Auth
+   لا يعمل التطبيق قبل تسجيل الدخول، والجلسة محفوظة على الجهاز.
+   ========================================================= */
+var AUTH_STATE={started:false,recovery:false,booting:false};
+function authClient(){
+  try{
+    if(typeof supabaseClient!=="undefined"&&supabaseClient) return supabaseClient;
+    if(typeof sb!=="undefined"&&sb) return sb;
+  }catch(e){}
+  return null;
+}
+function authQ(id){return document.getElementById(id);}
+function authMsg(id,text,kind){var el=authQ(id);if(!el)return;el.textContent=text||"";el.className="auth-msg"+(kind?" "+kind:"");}
+function authGateOpen(open){var g=authQ("authGate");if(!g)return;g.classList.toggle("open",!!open);g.setAttribute("aria-hidden",open?"false":"true");}
+function authView(which){
+  var login=authQ("authLoginView"),set=authQ("authSetView"),logout=authQ("authLogout");
+  if(login)login.style.display=which==="login"?"block":"none";
+  if(set)set.style.display=which==="set"?"block":"none";
+  if(logout)logout.classList.toggle("show",which==="app");
+}
+function authStartApp(){
+  authGateOpen(false);authView("app");
+  if(AUTH_STATE.started)return;
+  AUTH_STATE.started=true;
+  Promise.resolve().then(function(){return load().then(realtime);}).catch(function(e){console.error("init:",e);});
+}
+function authErrorText(err){
+  var m=String((err&&(err.message||err.error_description))||err||"");
+  if(/invalid login credentials/i.test(m))return "البريد أو كلمة المرور غير صحيحة.";
+  if(/email not confirmed/i.test(m))return "الإيميل لسه متأكدش. افتح لينك التفعيل اللي في بريدك.";
+  if(/rate limit|too many|only request this after/i.test(m))return "محاولات كثيرة. استنى شوية وجرب تاني.";
+  if(/user not found/i.test(m))return "مفيش حساب بالبريد ده.";
+  if(/password should be|weak password|at least/i.test(m))return "كلمة المرور ضعيفة. خليها 6 حروف على الأقل.";
+  if(/fetch|network|failed to fetch|timeout/i.test(m))return "مفيش اتصال بالسيرفر. راجع الإنترنت وجرب تاني.";
+  return m?("تعذر إتمام العملية: "+m):"تعذر إتمام العملية.";
+}
+async function authLogin(ev){
+  if(ev)ev.preventDefault();
+  var cli=authClient();
+  if(!cli){authMsg("authLoginMsg","تعذر تحميل الاتصال بالسيرفر. راجع الإنترنت وأعد تحميل الصفحة.","err");return false;}
+  var emailEl=authQ("authEmail"),passEl=authQ("authPass"),btn=authQ("authLoginBtn");
+  var email=(emailEl&&emailEl.value||"").trim(),pass=(passEl&&passEl.value)||"";
+  if(!email||!pass){authMsg("authLoginMsg","اكتب البريد الإلكتروني وكلمة المرور.","err");return false;}
+  if(btn)btn.disabled=true;
+  authMsg("authLoginMsg","جارٍ الدخول...","");
+  try{
+    var r=await cli.auth.signInWithPassword({email:email,password:pass});
+    if(r.error)throw r.error;
+    if(passEl)passEl.value="";
+    authMsg("authLoginMsg","","");
+    authStartApp();
+  }catch(err){
+    authMsg("authLoginMsg",authErrorText(err),"err");
+  }finally{
+    if(btn)btn.disabled=false;
+  }
+  return false;
+}
+async function authForgot(){
+  var cli=authClient();
+  if(!cli){authMsg("authLoginMsg","تعذر تحميل الاتصال بالسيرفر.","err");return;}
+  var emailEl=authQ("authEmail");
+  var email=(emailEl&&emailEl.value||"").trim();
+  if(!email){authMsg("authLoginMsg","اكتب بريدك الإلكتروني الأول، وبعدين اضغط «نسيت الباسورد».","err");if(emailEl)emailEl.focus();return;}
+  authMsg("authLoginMsg","جارٍ الإرسال...","");
+  try{
+    var redirectTo=location.origin+location.pathname;
+    var r=await cli.auth.resetPasswordForEmail(email,{redirectTo:redirectTo});
+    if(r.error)throw r.error;
+    authMsg("authLoginMsg","بعتنا لينك على بريدك. افتحه وحدد كلمة مرور جديدة.","ok");
+  }catch(err){
+    authMsg("authLoginMsg",authErrorText(err),"err");
+  }
+}
+async function authSetPassword(ev){
+  if(ev)ev.preventDefault();
+  var cli=authClient();
+  if(!cli)return false;
+  var a=authQ("authNewPass"),b=authQ("authNewPass2"),btn=authQ("authSetBtn");
+  var p1=(a&&a.value)||"",p2=(b&&b.value)||"";
+  if(p1.length<6){authMsg("authSetMsg","كلمة المرور 6 حروف على الأقل.","err");return false;}
+  if(p1!==p2){authMsg("authSetMsg","كلمتين المرور مش زي بعض.","err");return false;}
+  if(btn)btn.disabled=true;
+  authMsg("authSetMsg","جارٍ الحفظ...","");
+  try{
+    var r=await cli.auth.updateUser({password:p1});
+    if(r.error)throw r.error;
+    authMsg("authSetMsg","تم حفظ كلمة المرور.","ok");
+    try{history.replaceState(null,"",location.pathname+location.search);}catch(e){}
+    if(a)a.value="";if(b)b.value="";
+    AUTH_STATE.recovery=false;
+    setTimeout(authStartApp,400);
+  }catch(err){
+    authMsg("authSetMsg",authErrorText(err),"err");
+  }finally{
+    if(btn)btn.disabled=false;
+  }
+  return false;
+}
+async function authLogout(){
+  if(!confirm("تسجيل الخروج من هذا الجهاز؟"))return;
+  var cli=authClient();
+  try{if(cli)await cli.auth.signOut();}catch(e){console.warn("signOut:",e);}
+  try{location.replace(location.pathname+location.search);}catch(e){location.reload();}
+}
+async function authBoot(){
+  if(AUTH_STATE.booting)return;
+  AUTH_STATE.booting=true;
+  var cli=authClient();
+  if(!cli){
+    authGateOpen(true);authView("login");
+    authMsg("authLoginMsg","تعذر تحميل مكتبة الدخول. راجع الإنترنت وأعد تحميل الصفحة.","err");
+    return;
+  }
+  var hash=location.hash||"";
+  var linkType=/type=(recovery|invite)/.test(hash);
+  cli.auth.onAuthStateChange(function(event){
+    if(event==="PASSWORD_RECOVERY"){AUTH_STATE.recovery=true;authGateOpen(true);authView("set");}
+    else if(event==="SIGNED_OUT"){AUTH_STATE.started=false;authGateOpen(true);authView("login");}
+  });
+  var session=null;
+  try{
+    var r=await cli.auth.getSession();
+    session=(r&&r.data)?r.data.session:null;
+  }catch(e){console.warn("getSession:",e);}
+  if(AUTH_STATE.recovery||(linkType&&session)){authGateOpen(true);authView("set");return;}
+  if(session){authStartApp();return;}
+  authGateOpen(true);authView("login");
+}
+
+authBoot();
+</script>
+</body></html>
