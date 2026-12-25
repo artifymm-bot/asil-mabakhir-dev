@@ -63,6 +63,13 @@ jobs:
           grep -q "nativeRoleGate" "index (1).html"
           grep -q "cap?.Plugins?.Filesystem" "index (1).html"
 
+      - name: Generate app icon and splash
+        run: |
+          npx --yes @capacitor/assets generate --android \
+            --iconBackgroundColor '#000000' --iconBackgroundColorDark '#000000' \
+            --splashBackgroundColor '#000000' --splashBackgroundColorDark '#000000'
+          test -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+
       - name: Sync web app
         run: npx cap sync android
 
