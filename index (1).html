@@ -771,6 +771,9 @@ body.preparer-mode .prep-role-switch{display:inline-block}
 /* ===== بوابة الدخول ===== */
 #authGate{position:fixed;inset:0;z-index:30000;background:#f6f4ef;display:none;align-items:center;justify-content:center;padding:22px;overflow:auto;-webkit-overflow-scrolling:touch}
 #authGate.open{display:flex}
+#authGate .auth-roles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
+#authGate .auth-role{border:1px solid #e6ddca;background:#fff;color:#1c2b4a;font-family:inherit;font-size:14px;font-weight:800;padding:10px 6px;border-radius:10px;cursor:pointer}
+#authGate .auth-role.active{background:#1c2b4a;border-color:#1c2b4a;color:#fff}
 #authGate .auth-card{background:#fff;border:1px solid #e6ddca;border-radius:16px;padding:22px 20px;width:100%;max-width:350px;box-shadow:0 10px 30px rgba(28,43,74,.14);font-family:'Cairo',Tahoma,sans-serif}
 #authGate h1{font-size:19px;margin:0 0 4px;color:#1c2b4a;font-weight:800}
 #authGate .auth-sub{margin:0 0 16px;font-size:12px;color:#79706e;line-height:1.7}
@@ -3549,8 +3552,9 @@ async function loadOrders(){
   if(!list) return;
   list.innerHTML='<div class="history-loading">جارٍ تحميل الطلبات...</div>';
   try{
-    const r=await supabaseClient.from("orders")
-      .select("id,order_number,client_id,client_name,client_phone,notes,status,completed_at,invoice_id,created_at,updated_at,revision_id")
+    const prepView=!!window.__roleIsPreparer;
+    const r=await supabaseClient.from(prepView?"preparer_orders":"orders")
+      .select(prepView?"id,order_number,notes,status,completed_at,invoice_id,created_at,updated_at,revision_id":"id,order_number,client_id,client_name,client_phone,notes,status,completed_at,invoice_id,created_at,updated_at,revision_id")
       .order("created_at",{ascending:false}).limit(200);
     if(r.error) throw r.error;
     const orderRows=r.data||[];
@@ -3749,7 +3753,7 @@ function renderOrders(){
         '<button type="button" class="order-action-delete" onclick="deleteOrder(&quot;'+o.id+'&quot;)">حذف</button>';
     }
     const actHtml=activityHtmlFor(o.activity,"🕘 سجل النشاط");
-    return '<div class="order-row" data-order-id="'+escapeHtml(o.id)+'"><div class="order-row-main"><div><div class="order-number">فاتورة '+escapeHtml(o.order_number)+'</div><div class="order-client">العميل: '+escapeHtml(o.client_name||"بدون اسم")+'</div><div class="order-meta">'+(isPreparer?"":(o.client_phone?"رقم العميل: "+escapeHtml(o.client_phone)+" — ":""))+"الحالة: "+escapeHtml(status)+'</div><div class="order-meta order-meta-date">'+escapeHtml(formatOrderDate(o.created_at))+'</div></div><span class="order-status '+orderStatusClass(o.status)+'">'+escapeHtml(status)+'</span></div>'+revBanner+'<div class="order-items-preview">'+itemsHtml+'</div>'+revSent+actHtml+'<div class="order-actions">'+actions+'</div></div>';
+    return '<div class="order-row" data-order-id="'+escapeHtml(o.id)+'"><div class="order-row-main"><div><div class="order-number">فاتورة '+escapeHtml(o.order_number)+'</div>'+(isPreparer?"":'<div class="order-client">العميل: '+escapeHtml(o.client_name||"بدون اسم")+'</div>')+'<div class="order-meta">'+(isPreparer?"":(o.client_phone?"رقم العميل: "+escapeHtml(o.client_phone)+" — ":""))+"الحالة: "+escapeHtml(status)+'</div><div class="order-meta order-meta-date">'+escapeHtml(formatOrderDate(o.created_at))+'</div></div><span class="order-status '+orderStatusClass(o.status)+'">'+escapeHtml(status)+'</span></div>'+revBanner+'<div class="order-items-preview">'+itemsHtml+'</div>'+revSent+actHtml+'<div class="order-actions">'+actions+'</div></div>';
   }).join("")).join("");
   list.innerHTML=(unackedCount?'<div class="prep-rev-summary">⚠️ فيه تعديل على '+unackedCount+' فاتورة — راجعها تحت قبل ما تخلّص التحضير</div>':'')+rowsHtml;
 }
@@ -4274,7 +4278,7 @@ async function init(){
   renderBackupStatus();
   setupOrdersRealtime();
 
-  if(isPreparerMode()) enterPreparerMode();
+  if(isPreparerMode()||window.__roleIsPreparer) enterPreparerMode();
   try{
     if(isPreparerMode()&&!getAppRole()){try{localStorage.setItem(ROLE_KEY,"preparer");}catch(e){}}
     if(getAppRole()==="preparer"){document.body.classList.add("preparer-mode");enterPreparerMode();}
@@ -4290,7 +4294,30 @@ async function init(){
    بوابة الدخول — Supabase Auth
    لا يعمل التطبيق قبل تسجيل الدخول، والجلسة محفوظة على الجهاز.
    ========================================================= */
-var AUTH_STATE={started:false,recovery:false,booting:false};
+var AUTH_STATE={started:false,recovery:false,booting:false,role:"manager"};
+/* خريطة أسماء الدخول — المكان الوحيد اللي تتغير فيه */
+var AUTH_ACCOUNTS={
+  manager:{email:"artifymm@gmail.com",aliases:["مدير","المدير","مدير النظام","manager","admin","administrator"]},
+  preparer:{email:"artifymm+prep@gmail.com",aliases:["محضر","المحضر","محضّر","preparer","prep"]}
+};
+function authEmailForUsername(raw){
+  var u=String(raw||"").trim().toLowerCase();
+  if(!u) return "";
+  if(u.indexOf("@")>-1) return u;
+  var k;
+  for(k in AUTH_ACCOUNTS){
+    if(AUTH_ACCOUNTS[k].aliases.indexOf(u)>-1) return AUTH_ACCOUNTS[k].email;
+  }
+  return "";
+}
+function authPickRole(role){
+  if(role!=="manager"&&role!=="preparer") return;
+  AUTH_STATE.role=role;
+  var m=authQ("authRoleManager"),p=authQ("authRolePreparer");
+  if(m)m.classList.toggle("active",role==="manager");
+  if(p)p.classList.toggle("active",role==="preparer");
+  var f=authQ("authEmail"); if(f&&!String(f.value||"").trim()) f.focus();
+}
 function authClient(){
   try{
     if(typeof supabaseClient!=="undefined"&&supabaseClient) return supabaseClient;
@@ -4311,7 +4338,19 @@ function authStartApp(){
   authGateOpen(false);authView("app");
   if(AUTH_STATE.started)return;
   AUTH_STATE.started=true;
-  Promise.resolve().then(function(){return init();}).catch(function(e){console.error("init:",e);});
+  Promise.resolve().then(async function(){
+    try{
+      var u=await authClient().auth.getUser();
+      var uid=(u&&u.data&&u.data.user)?u.data.user.id:"";
+      if(uid){
+        var rr=await authClient().from("app_roles").select("role").eq("user_id",uid).maybeSingle();
+        var role=(rr&&rr.data&&rr.data.role)||"";
+        window.__roleIsPreparer=(role==="preparer");
+        document.body.classList.toggle("role-preparer",window.__roleIsPreparer);
+      }
+    }catch(e){window.__roleIsPreparer=false;}
+    return init();
+  }).catch(function(e){console.error("init:",e);});
 }
 function authErrorText(err){
   var m=String((err&&(err.message||err.error_description))||err||"");
@@ -4328,8 +4367,10 @@ async function authLogin(ev){
   var cli=authClient();
   if(!cli){authMsg("authLoginMsg","تعذر تحميل الاتصال بالسيرفر. راجع الإنترنت وأعد تحميل الصفحة.","err");return false;}
   var emailEl=authQ("authEmail"),passEl=authQ("authPass"),btn=authQ("authLoginBtn");
-  var email=(emailEl&&emailEl.value||"").trim(),pass=(passEl&&passEl.value)||"";
-  if(!email||!pass){authMsg("authLoginMsg","اكتب البريد الإلكتروني وكلمة المرور.","err");return false;}
+  var uname=(emailEl&&emailEl.value||"").trim(),pass=(passEl&&passEl.value)||"";
+  var email=authEmailForUsername(uname);
+  if(!uname||!pass){authMsg("authLoginMsg","اكتب اسم المستخدم وكلمة المرور.","err");return false;}
+  if(!email){authMsg("authLoginMsg","اسم المستخدم غير معروف. اكتب «مدير» أو «محضر».","err");return false;}
   if(btn)btn.disabled=true;
   authMsg("authLoginMsg","جارٍ الدخول...","");
   try{
@@ -4349,8 +4390,8 @@ async function authForgot(){
   var cli=authClient();
   if(!cli){authMsg("authLoginMsg","تعذر تحميل الاتصال بالسيرفر.","err");return;}
   var emailEl=authQ("authEmail");
-  var email=(emailEl&&emailEl.value||"").trim();
-  if(!email){authMsg("authLoginMsg","اكتب بريدك الإلكتروني الأول، وبعدين اضغط «نسيت الباسورد».","err");if(emailEl)emailEl.focus();return;}
+  var email=authEmailForUsername(emailEl&&emailEl.value)||(AUTH_ACCOUNTS[AUTH_STATE.role]||{}).email||"";
+  if(!email){authMsg("authLoginMsg","اكتب اسم المستخدم الأول (مدير أو محضر)، وبعدين اضغط «نسيت الباسورد».","err");if(emailEl)emailEl.focus();return;}
   authMsg("authLoginMsg","جارٍ الإرسال...","");
   try{
     var redirectTo=location.origin+location.pathname;
@@ -4438,8 +4479,12 @@ document.addEventListener("DOMContentLoaded", authBoot);
     <div id="authLoginView">
       <h1>الأصيل</h1>
       <p class="auth-sub">سجّل الدخول للمتابعة</p>
+      <div class="auth-roles" role="tablist">
+        <button type="button" id="authRoleManager" class="auth-role active" onclick="authPickRole('manager')">مدير</button>
+        <button type="button" id="authRolePreparer" class="auth-role" onclick="authPickRole('preparer')">محضر</button>
+      </div>
       <form id="authLoginForm" onsubmit="return authLogin(event)">
-        <div class="auth-field"><label for="authEmail">البريد الإلكتروني</label><input id="authEmail" type="email" autocomplete="username" inputmode="email" dir="ltr" required></div>
+        <div class="auth-field"><label for="authEmail">اسم المستخدم</label><input id="authEmail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
         <div class="auth-field"><label for="authPass">كلمة المرور</label><input id="authPass" type="password" autocomplete="current-password" required></div>
         <button id="authLoginBtn" class="auth-btn" type="submit">دخول</button>
       </form>
