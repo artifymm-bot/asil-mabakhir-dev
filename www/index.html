@@ -3240,24 +3240,24 @@ function renderOrders(){
         : '<div class="order-item-image-empty">📦</div>';
       const checked=!!i.prepared;
       const noteValue=escapeHtml(i.notes||"");
+      const sameName=String(i.name||"").trim()===String(i.code||"").trim();
       if(isPreparer && i.action==="note"){
         return '<div class="order-item-line revision-note-item">'+
           '<div style="grid-column:1/-1;font-weight:800;color:#8a5a00">🔄 تعديل على الصنف</div>'+
           imageHtml+
-          '<div><div class="prep-item-code">'+escapeHtml(i.code||"—")+'</div><div class="prep-item-name">'+escapeHtml(i.name||"—")+'</div></div>'+
+          '<div><div class="prep-item-code">'+escapeHtml(i.code||"—")+'</div>'+(sameName?"":'<div class="prep-item-name">'+escapeHtml(i.name||"—")+'</div>')+'</div>'+
           '<div class="prep-note-readonly">📝 '+noteValue+'</div>'+
           '</div>';
       }
       if(isPreparer){
         return '<div class="order-item-line '+(checked?"prepared":"")+'">'+
           imageHtml+
-          '<div><div class="prep-item-code">'+escapeHtml(i.code||"—")+'</div><div class="prep-item-name">'+escapeHtml(i.name||"—")+'</div></div>'+
+          '<div><div class="prep-item-code">'+escapeHtml(i.code||"—")+'</div>'+(sameName?"":'<div class="prep-item-name">'+escapeHtml(i.name||"—")+'</div>')+'</div>'+
           '<div class="prep-item-qty">× '+escapeHtml(String(i.quantity??1))+'</div>'+
           '<button type="button" class="prep-check '+(checked?"checked":"")+'" aria-label="'+(checked?"تم إخراج الصنف":"لم يتم إخراج الصنف")+'" onclick="toggleOrderItemPrepared(&quot;'+i.id+'&quot;,'+(!checked)+')">'+(checked?"✓":"")+'</button>'+
           '<div class="prep-note-readonly">'+(noteValue?("📝 "+noteValue):"")+'</div>'+
           '</div>';
       }
-      const sameName=String(i.name||"").trim()===String(i.code||"").trim();
       const qtyText=i.action==="note"?"—":"× "+escapeHtml(String(i.quantity??1));
       return '<div class="order-item-line manager-line'+(i.action==="note"?" revision-note-item":"")+'">'+
         imageHtml+
