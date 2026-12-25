@@ -581,7 +581,16 @@
   .prep-item-code,.prep-item-name{overflow-wrap:anywhere;word-break:break-word}
   .prep-item-name{line-height:1.5}
   .prep-note-readonly{font-size:12px;color:var(--muted-2);overflow-wrap:anywhere;line-height:1.6}
+  .order-item-line .prep-note-readonly{grid-column:1/-1;background:#fff;border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-weight:700}
+  .order-item-line .prep-note-readonly:empty{display:none}
   .revision-note-item{background:#fff7e8;border-color:#efd39b}
+  .order-revision-banner{background:#fff2e0;border:1.5px solid #d98c2b;border-radius:11px;padding:11px 13px;margin:10px 0 2px;line-height:1.85}
+  .order-revision-title{font-weight:800;color:#8a4d0f;font-size:13.5px}
+  .order-revision-summary{color:#8a5a00;font-size:12px;font-weight:700;margin-top:4px}
+  .order-revision-removed{display:inline-block;background:#fbeae5;border:1px solid rgba(179,69,47,.25);color:#b3452f;border-radius:8px;padding:4px 9px;font-size:11.5px;font-weight:800;margin-top:7px}
+  .order-revision-ack{display:block;width:100%;margin-top:9px;background:#c9822f;color:#fff;border:0;border-radius:9px;padding:10px 12px;font-family:inherit;font-size:13px;font-weight:800;cursor:pointer}
+  .prep-rev-summary{background:#fff2e0;border:1.5px solid #d98c2b;color:#8a4d0f;border-radius:11px;padding:11px 13px;font-size:13px;font-weight:800;margin-bottom:10px;line-height:1.8}
+  .order-revision-sent{color:#9a5a16;font-size:11.5px;font-weight:700;margin-top:6px}
   .revision-note-item .prep-note-readonly{grid-column:1/-1;background:#fff;border:1px solid #efd39b;border-radius:8px;padding:9px 11px;font-weight:700;color:#76511a;font-size:12.5px}
   @media(max-width:640px){
     .order-item-line.manager-line{grid-template-columns:50px 1fr 46px}
@@ -1300,7 +1309,7 @@ async function sendPendingRevisionToPreparation(invoiceId){
 
     if(live){
       /* فيه تحضير شغال: الطلب نفسه يتحدّث لمحتوى الفاتورة الجديد، وعلامة ✓ تتشال من أي صنف اتغير */
-      const oldRes=await supabaseClient.from("order_items").select("id,code,quantity,prepared,action").eq("order_id",live.id);if(oldRes.error)throw oldRes.error;
+      const oldRes=await supabaseClient.from("order_items").select("id,code,name,quantity,prepared,action").eq("order_id",live.id);if(oldRes.error)throw oldRes.error;
       const oldRows=oldRes.data||[];
       const rows=invItems.map(function(x,i){
         const code=String(x.code||""),newQty=Number(x.quantity)||0;
@@ -1310,6 +1319,12 @@ async function sendPendingRevisionToPreparation(invoiceId){
         else if(Number(prev.quantity)!==newQty)note=(note?note+" — ":"")+"الكمية اتعدلت من "+prev.quantity+" لـ "+newQty;
         const prepared=!!(prev&&prev.prepared&&Number(prev.quantity)===newQty);
         return {order_id:live.id,product_id:x.product_id||null,code:code,name:x.name||"",quantity:newQty,notes:note,sort_order:i,prepared:prepared,action:"prepare"};
+      });
+      /* الأصناف اللي اتشالت من الفاتورة تتسجل سطر واضح للمحضر بدل ما تختفي */
+      const removed=oldRows.filter(function(o){return o.action!=="note"&&!invItems.some(function(x){return String(x.code||"")===String(o.code||"");});});
+      removed.forEach(function(o,i){
+        rows.push({order_id:live.id,product_id:null,code:String(o.code||""),name:String(o.name||""),quantity:0,
+          notes:"صنف اتشال من الفاتورة (كان مطلوب "+o.quantity+")",sort_order:invItems.length+i,prepared:false,action:"note"});
       });
       const del=await supabaseClient.from("order_items").delete().eq("order_id",live.id);if(del.error)throw del.error;
       if(rows.length){const ins=await supabaseClient.from("order_items").insert(rows);if(ins.error)throw ins.error;}
@@ -1331,7 +1346,7 @@ async function sendPendingRevisionToPreparation(invoiceId){
       if(delta>0){
         rows.push({product_id:x.product_id||null,code:code,name:x.name||"",quantity:delta,notes:(x.notes?x.notes+" — ":"")+"إضافة بعد التحضير (كان "+wasQty+" وبقى "+newQty+")",sort_order:i,prepared:false,action:"prepare"});
       }else if(delta<0){
-        rows.push({product_id:x.product_id||null,code:code,name:x.name||"",quantity:0,notes:"سحب "+Math.abs(delta)+" من "+x.name+" — الكمية اتخفضت من "+wasQty+" لـ "+newQty,sort_order:i,prepared:false,action:"note"});
+        rows.push({product_id:x.product_id||null,code:code,name:x.name||"",quantity:0,notes:newQty===0?("صنف اتشال من الفاتورة (كان مطلوب "+wasQty+")"):("سحب "+Math.abs(delta)+" من "+x.name+" — الكمية اتخفضت من "+wasQty+" لـ "+newQty),sort_order:i,prepared:false,action:"note"});
       }else if(baseNote!==undefined&&String(baseNote)!==String(x.notes||"")){
         rows.push({product_id:x.product_id||null,code:code,name:x.name||"",quantity:0,notes:"ملاحظة اتغيرت لـ: "+(x.notes||"—"),sort_order:i,prepared:false,action:"note"});
       }
@@ -2917,7 +2932,7 @@ async function loadOrders(){
   list.innerHTML='<div class="history-loading">جارٍ تحميل الطلبات...</div>';
   try{
     const r=await supabaseClient.from("orders")
-      .select("id,order_number,client_id,client_name,client_phone,notes,status,completed_at,invoice_id,created_at,updated_at")
+      .select("id,order_number,client_id,client_name,client_phone,notes,status,completed_at,invoice_id,created_at,updated_at,revision_id")
       .order("created_at",{ascending:false}).limit(200);
     if(r.error) throw r.error;
     const orderRows=r.data||[];
@@ -2956,7 +2971,13 @@ async function loadOrders(){
         itemRows=refreshed.data||[];
       }
     }
-    ordersCache=orderRows.map(o=>({...o,order_items:itemRows.filter(i=>i.order_id===o.id)}));
+    const revIds=[...new Set(orderRows.map(o=>o.revision_id).filter(Boolean))];
+    let revRows=[];
+    if(revIds.length){
+      const rr=await supabaseClient.from("invoice_revisions").select("id,revision_number,change_summary,status,created_at").in("id",revIds);
+      if(!rr.error) revRows=rr.data||[];
+    }
+    ordersCache=orderRows.map(o=>({...o,revision:revRows.find(r=>r.id===o.revision_id)||null,order_items:itemRows.filter(i=>i.order_id===o.id)}));
     renderOrders();
   }catch(err){
     console.error("loadOrders:",err);
@@ -2994,13 +3015,34 @@ function getPrepProductImage(code, productId){
   return p?.image_url||p?.image||"";
 }
 
+/* ===== إشعار المحضر: تعديل على الفاتورة — يفضل ظاهر لحد ما يتعلّم إنه شافه ===== */
+function prepAcks(){
+  try{const m=JSON.parse(localStorage.getItem("asil_prep_acks")||"{}");return (m&&typeof m==="object")?m:{};}catch(e){return {};}
+}
+function prepAckFor(orderId){
+  const m=prepAcks();return m[String(orderId)]||null;
+}
+function prepAckSet(orderId,revisionId){
+  try{const m=prepAcks();m[String(orderId)]=String(revisionId||"");localStorage.setItem("asil_prep_acks",JSON.stringify(m));}catch(e){console.warn("prepAckSet:",e);}
+}
+function isUnackedRevision(o){
+  return !!(o&&o.revision&&o.revision.id&&prepAckFor(o.id)!==String(o.revision.id));
+}
+function ackOrderRevision(orderId){
+  const o=(ordersCache||[]).find(x=>x.id===orderId);
+  if(!o||!o.revision)return;
+  prepAckSet(orderId,o.revision.id);
+  renderOrders();
+}
+
 function renderOrders(){
   const list=document.getElementById("ordersList");if(!list)return;
   const isPreparer=document.body.classList.contains("preparer-mode");
   const filter=document.getElementById("ordersFilter")?.value||"all";
   let rows=ordersCache.filter(o=>isPreparer ? (o.status==="preparing") : (filter==="all"||o.status===filter));
   if(!rows.length){list.innerHTML='<div class="history-empty">'+(isPreparer?"لا توجد طلبات قيد التحضير حاليًا.":"لا توجد فواتير في هذه الحالة.")+'</div>';return;}
-  list.innerHTML=rows.map(o=>{
+  const unackedCount=isPreparer?rows.filter(o=>isUnackedRevision(o)).length:0;
+  list.innerHTML=(unackedCount?'<div class="prep-rev-summary">⚠️ فيه تعديل على '+unackedCount+' فاتورة — راجعها تحت قبل ما تخلّص التحضير</div>':'')+rows.map(o=>{
     const sorted=(o.order_items||[]).slice().sort((a,b)=>(a.sort_order||0)-(b.sort_order||0));
     const prepItems=sorted.filter(i=>i.action!=="note");
     /* طلب تعديل فيه سحب/ملاحظة بس: مفيش صنف يتعلّم عليه، لازم يبقى قابل للإنهاء */
@@ -3040,6 +3082,17 @@ function renderOrders(){
         '</div>';
     }).join("");
     const status=ORDER_STATUS_LABELS[o.status]||o.status;
+    const unacked=isPreparer&&isUnackedRevision(o);
+    const removedItem=sorted.some(i=>i.action==="note"&&/اتشال|سحب/.test(String(i.notes||"")))||/حذف/.test(String(o.revision?.change_summary||""));
+    const revBanner=unacked
+      ? '<div class="order-revision-banner">'+
+          '<div class="order-revision-title">⚠️ الفاتورة '+escapeHtml(o.order_number||"")+' اتعدلت — راجع الأصناف</div>'+
+          (o.revision&&o.revision.change_summary?'<div class="order-revision-summary">'+escapeHtml(o.revision.change_summary)+'</div>':'')+
+          (removedItem?'<div class="order-revision-removed">صنف اتشال من الفاتورة</div>':'')+
+          '<button type="button" class="order-revision-ack" onclick="ackOrderRevision(&quot;'+o.id+'&quot;)">✓ تم الاطلاع على التعديل</button>'+
+        '</div>'
+      : '';
+    const revSent=(!isPreparer&&o.revision&&o.revision.id)?'<div class="order-revision-sent">🔄 تعديل رقم '+escapeHtml(String(o.revision.revision_number||""))+' اتبعت للمحضر</div>':'';
     let actions="";
     if(isPreparer){
       actions='<div class="prep-all-status '+(allPrepared?"ready":"")+'">'+(allPrepared?"✓ كل الأصناف تم إخراجها — جاهز لإنهاء التحضير":"علّم ✓ أمام كل صنف بعد إخراجه")+'</div>'+
@@ -3047,7 +3100,7 @@ function renderOrders(){
     }else{
       actions='<button type="button" class="order-action-delete" onclick="deleteOrder(&quot;'+o.id+'&quot;)">حذف</button>';
     }
-    return '<div class="order-row" data-order-id="'+escapeHtml(o.id)+'"><div class="order-row-main"><div><div class="order-number">فاتورة '+escapeHtml(o.order_number)+'</div><div class="order-client">العميل: '+escapeHtml(o.client_name||"بدون اسم")+'</div><div class="order-meta">'+(isPreparer?"":"رقم العميل: "+escapeHtml(o.client_phone||"")+" — ")+"الحالة: "+escapeHtml(status)+'</div></div><span class="order-status '+orderStatusClass(o.status)+'">'+escapeHtml(status)+'</span></div><div class="order-items-preview">'+itemsHtml+'</div><div class="order-actions">'+actions+'</div></div>';
+    return '<div class="order-row" data-order-id="'+escapeHtml(o.id)+'"><div class="order-row-main"><div><div class="order-number">فاتورة '+escapeHtml(o.order_number)+'</div><div class="order-client">العميل: '+escapeHtml(o.client_name||"بدون اسم")+'</div><div class="order-meta">'+(isPreparer?"":"رقم العميل: "+escapeHtml(o.client_phone||"")+" — ")+"الحالة: "+escapeHtml(status)+'</div></div><span class="order-status '+orderStatusClass(o.status)+'">'+escapeHtml(status)+'</span></div>'+revBanner+'<div class="order-items-preview">'+itemsHtml+'</div>'+revSent+'<div class="order-actions">'+actions+'</div></div>';
   }).join("");
 }
 async function setOrderStatus(id,status){
@@ -3059,7 +3112,7 @@ async function setOrderStatus(id,status){
     }
     const q=await supabaseClient.from("orders").update({status:status,completed_at:status==="completed"?new Date().toISOString():null}).eq("id",id);
     if(q.error)throw q.error;
-    if(status==="completed"){const order=ordersCache.find(o=>o.id===id);if(order)await sendOrderPushNotification(id,"completed",order.order_number);if(order?.revision_id){const rq=await supabaseClient.from("invoice_revisions").update({status:"completed"}).eq("id",order.revision_id);if(rq.error)throw rq.error;}}
+    if(status==="completed"){const order=ordersCache.find(o=>o.id===id);if(order&&order.revision)prepAckSet(id,order.revision.id);if(order)await sendOrderPushNotification(id,"completed",order.order_number);if(order?.revision_id){const rq=await supabaseClient.from("invoice_revisions").update({status:"completed"}).eq("id",order.revision_id);if(rq.error)throw rq.error;}}
     await loadOrders();
     if(getComputedStyle(document.getElementById("invoiceHistoryCard")).display!=="none")await loadInvoiceHistory();
   }catch(err){console.error("setOrderStatus:",err);alert("تعذر تحديث حالة التحضير.");}
