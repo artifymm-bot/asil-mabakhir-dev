@@ -1,0 +1,36 @@
+name: Keep Supabase awake
+
+# The Aseel warehouse database (project asil-mabakhir-dev) is on the Supabase
+# Free plan, which pauses a project after a week without activity. This job
+# makes one tiny read a day so the project never goes idle long enough to pause.
+# The key below is the project's publishable key, which is already public in
+# prices.html; it only allows what the anonymous role allows.
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # every day at 03:17 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase REST endpoint
+        env:
+          SUPABASE_URL: https://shojdoigxhoybwtpkvam.supabase.co
+          SUPABASE_KEY: sb_publishable_M8ayaSDZOZ3MIrbHqyD-0Q_mY6kHSPP
+        run: |
+          code=$(curl -sS -o /tmp/ping.json -w '%{http_code}' \
+            -H "apikey: ${SUPABASE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_KEY}" \
+            "${SUPABASE_URL}/rest/v1/products?select=id&limit=1")
+          echo "HTTP ${code}"
+          echo "body: $(cat /tmp/ping.json)"
+          if [ "${code}" != "200" ]; then
+            echo "Supabase ping failed"
+            exit 1
+          fi
+          echo "Supabase is awake"
