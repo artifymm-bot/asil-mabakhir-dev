@@ -2888,7 +2888,7 @@ function _invoicePrintCss(){
   "*{box-sizing:border-box}"+
   "html,body{margin:0;padding:0;background:#fff}"+
   "body{font-family:'Cairo','Noto Sans Arabic',Tahoma,sans-serif;color:#241f1a;-webkit-print-color-adjust:exact;print-color-adjust:exact}"+
-  ".sheet{display:block}"+
+  ".sheet{display:block;width:726px}"+
   ".hdr{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;border-bottom:2.5px solid #1c2b4a;padding-bottom:10px;margin-bottom:12px}"+
   ".brand{min-width:0}"+
   ".shop{font-size:20px;font-weight:800;color:#1c2b4a;line-height:1.35}"+
@@ -2920,7 +2920,7 @@ function _invoicePrintCss(){
   ".sum .grand span{color:#e9e2d4}"+
   ".words{margin-top:8px;font-size:11.5px;font-weight:700;color:#79706e}"+
   ".inv-notes{margin-top:8px;background:#fff7e8;border:1px solid #efd39b;border-radius:8px;padding:8px 11px;font-size:11.5px;font-weight:700;color:#76511a;line-height:1.7}"+
-  ".sumwrap{break-inside:avoid;page-break-inside:avoid;margin-top:10px}"+".sum,.words,.inv-notes{break-inside:avoid;page-break-inside:avoid}"+".ftr{display:none}"+".page{height:900px;display:flex;flex-direction:column;break-after:page;page-break-after:always}"+".page.last{break-after:auto;page-break-after:auto}"+".pfoot{margin-top:auto;padding-top:6px;border-top:1px solid #e6ddca;display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:#79706e;font-weight:700}"+".pfoot .thx{font-size:11px;font-weight:800;color:#1c2b4a}"+
+  ".sumwrap{break-inside:avoid;page-break-inside:avoid;margin-top:10px}"+".sum,.words,.inv-notes{break-inside:avoid;page-break-inside:avoid}"+".ftr{display:none}"+".page{position:relative;box-sizing:border-box;width:726px;margin:0 auto;height:1040px;padding-bottom:30px;overflow:hidden;break-after:page;page-break-after:always}"+".page.last{break-after:auto;page-break-after:auto}"+".pfoot{position:absolute;bottom:0;left:0;right:0;padding-top:6px;border-top:1px solid #e6ddca;display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:#79706e;font-weight:700}"+".pfoot .thx{font-size:11px;font-weight:800;color:#1c2b4a}"+
   ".ftr .thanks{font-size:12px;font-weight:800;color:#1c2b4a}";
 }
 function _invoiceSheetHtml(){
@@ -2967,60 +2967,30 @@ function paginateInvoiceSheet(doc){
   doc=doc||document;
   var src=doc.getElementById("sheet-src");
   if(!src)return 0;
-  var PAGE_H=900;             /* ارتفاع المحتوى في الصفحة (بهامش أمان للطباعة) */
-  var avail=PAGE_H-8;
+  var out=doc.getElementById("pages");
+  if(!out)return 0;
+  var PAGE_H=1040;      /* ارتفاع الصفحة الكامل بالبكسل في الطباعة */
+  var FOOT_BAND=34;     /* مكان شريط الفوتر في آخر الصفحة */
+  var limit=PAGE_H-FOOT_BAND-6;
   var hdr=src.querySelector(".hdr");
   var tbl=src.querySelector(".tbl");
   if(!tbl)return 0;
   var thead=tbl.querySelector("thead");
   var rows=[].slice.call(tbl.querySelectorAll("tbody tr"));
   var tail=src.querySelector(".sumwrap");
-  var hdrH=hdr?hdr.offsetHeight:0;
-  var thH=thead?thead.offsetHeight:30;
   var tailH=tail?tail.offsetHeight:0;
-  var rowH=rows.map(function(r){return Math.max(1,Math.ceil(r.getBoundingClientRect().height));});
-  function pageStart(p){return (p===0?hdrH+thH+14:thH+12);}
-  function fits(N){
-    var p=0,used=pageStart(0);
-    for(var i=0;i<rows.length;i++){
-      var room=avail-((p===N-1)?tailH:0);
-      if(used+rowH[i]>room){ p++; if(p>=N)return false; used=pageStart(p); }
-      used+=rowH[i];
-    }
-    return true;
-  }
-  var N=1;
-  while(N<rows.length&&!fits(N))N++;
-  var pages=[],i=0,p=0;
-  while(i<rows.length&&p<N){
-    var isLast=(p===N-1);
-    var used=pageStart(p);
-    var room=avail-(isLast?tailH:0);
-    var want=Math.ceil((rows.length-i)/(N-p));
-    var idx=[];
-    while(i<rows.length&&idx.length<want&&(used+rowH[i])<=room){idx.push(i);used+=rowH[i];i++;}
-    if(!idx.length){idx.push(i);used+=rowH[i];i++;}
-    pages.push({idx:idx,first:(p===0)});
-    p++;
-  }
-  while(i<rows.length){pages[pages.length-1].idx.push(i);i++;}
-
-  var out=doc.getElementById("pages");
-  if(!out)return 0;
-  out.innerHTML="";
   var shopEl=src.querySelector(".ftr .shop-sm")||src.querySelector(".ftr div:last-child");
   var shopTxt=shopEl?shopEl.textContent:"";
-  pages.forEach(function(pg,pi){
+  out.innerHTML="";
+  var made=[];
+  function newPage(){
     var page=doc.createElement("div");
-    page.className="page"+(pi===pages.length-1?" last":"");
-    if(pg.first&&hdr)page.appendChild(hdr.cloneNode(true));
+    page.className="page";
+    if(!made.length&&hdr)page.appendChild(hdr.cloneNode(true));
     var t=tbl.cloneNode(false);
     if(thead)t.appendChild(thead.cloneNode(true));
     var tb=doc.createElement("tbody");
-    pg.idx.forEach(function(ri){tb.appendChild(rows[ri]);});
-    t.appendChild(tb);
-    page.appendChild(t);
-    if(pi===pages.length-1&&tail)page.appendChild(tail);
+    t.appendChild(tb);page.appendChild(t);
     var f=doc.createElement("div");
     f.className="pfoot";
     var a=doc.createElement("span");a.className="thx";a.textContent="شكراً لتعاملكم معنا";
@@ -3028,9 +2998,39 @@ function paginateInvoiceSheet(doc){
     f.appendChild(a);f.appendChild(b);
     page.appendChild(f);
     out.appendChild(page);
+    var o={page:page,t:t,tb:tb};made.push(o);return o;
+  }
+  function bottomOf(o){return o.t.getBoundingClientRect().bottom-o.page.getBoundingClientRect().top;}
+  /* كل صفحة بتتعبى بالقياس الفعلي للصفوف، وأول صف في أي صفحة بيبدأ تحت رأس الجدول */
+  var cur=newPage();
+  rows.forEach(function(r){
+    cur.tb.appendChild(r);
+    if(bottomOf(cur)>limit&&cur.tb.children.length>1){
+      cur.tb.removeChild(r);
+      cur=newPage();
+      cur.tb.appendChild(r);
+    }
   });
+  /* الملخص: لو مش لاقي مكان في آخر صفحة ننقل صفوف لصفحة جديدة معاه */
+  if(tail){
+    var last=made[made.length-1];
+    if(bottomOf(last)+tailH+10>limit){
+      var np=newPage();
+      while(last.tb.children.length>1){
+        var mv=last.tb.lastElementChild;
+        last.tb.removeChild(mv);
+        np.tb.insertBefore(mv,np.tb.firstChild);
+        if(bottomOf(np)+tailH+10>limit){
+          np.tb.removeChild(mv);last.tb.appendChild(mv);break;
+        }
+      }
+      last=np;
+    }
+    last.page.appendChild(tail);
+  }
+  made[made.length-1].page.classList.add("last");
   src.style.display="none";
-  return pages.length;
+  return made.length;
 }
 function buildInvoicePrintHtml(){
   return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">'+
