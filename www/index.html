@@ -2884,11 +2884,11 @@ function _invData(){
 }
 function _esc(v){return escapeHtml(v==null?"":String(v));}
 function _invoicePrintCss(){
-  return "@page{size:A4;margin:9mm 9mm 16mm 9mm}"+
+  return "@page{size:A4;margin:8mm 9mm 10mm 9mm}"+
   "*{box-sizing:border-box}"+
   "html,body{margin:0;padding:0;background:#fff}"+
   "body{font-family:'Cairo','Noto Sans Arabic',Tahoma,sans-serif;color:#241f1a;-webkit-print-color-adjust:exact;print-color-adjust:exact}"+
-  ".sheet{display:block;padding-bottom:30px}"+
+  ".sheet{display:block}"+
   ".hdr{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;border-bottom:2.5px solid #1c2b4a;padding-bottom:10px;margin-bottom:12px}"+
   ".brand{min-width:0}"+
   ".shop{font-size:20px;font-weight:800;color:#1c2b4a;line-height:1.35}"+
@@ -2920,7 +2920,7 @@ function _invoicePrintCss(){
   ".sum .grand span{color:#e9e2d4}"+
   ".words{margin-top:8px;font-size:11.5px;font-weight:700;color:#79706e}"+
   ".inv-notes{margin-top:8px;background:#fff7e8;border:1px solid #efd39b;border-radius:8px;padding:8px 11px;font-size:11.5px;font-weight:700;color:#76511a;line-height:1.7}"+
-  ".sumwrap{break-inside:avoid;page-break-inside:avoid;margin-top:10px}"+".sum,.words,.inv-notes{break-inside:avoid;page-break-inside:avoid}"+".ftr{position:fixed;bottom:0;left:0;right:0;padding-top:6px;border-top:1px solid #e6ddca;background:#fff;display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:#79706e;font-weight:700}"+
+  ".sumwrap{break-inside:avoid;page-break-inside:avoid;margin-top:10px}"+".sum,.words,.inv-notes{break-inside:avoid;page-break-inside:avoid}"+".ftr{display:none}"+".page{height:900px;display:flex;flex-direction:column;break-after:page;page-break-after:always}"+".page.last{break-after:auto;page-break-after:auto}"+".pfoot{margin-top:auto;padding-top:6px;border-top:1px solid #e6ddca;display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:#79706e;font-weight:700}"+".pfoot .thx{font-size:11px;font-weight:800;color:#1c2b4a}"+
   ".ftr .thanks{font-size:12px;font-weight:800;color:#1c2b4a}";
 }
 function _invoiceSheetHtml(){
@@ -2937,7 +2937,7 @@ function _invoiceSheetHtml(){
       '<td class="c-num">'+_esc(formatMoney(it.price))+'</td>'+
       '<td class="c-num c-total">'+_esc(formatMoney(calculateItemTotal(it)))+'</td></tr>';
   }).join("");
-  return '<div class="sheet">'+
+  return '<div class="sheet" id="sheet-src">'+
   '<header class="hdr"><div class="brand"><div class="shop">'+_esc(d.shop)+'</div><div class="tag">فاتورة</div></div>'+
   '<div class="meta">'+
     '<div class="cell"><span>العميل</span><b>'+_esc(d.client||"—")+'</b></div>'+
@@ -2957,8 +2957,80 @@ function _invoiceSheetHtml(){
   (d.words?'<div class="words">المبلغ كتابةً: '+_esc(d.words)+'</div>':'')+
   (d.notes?'<div class="inv-notes"><b>ملاحظات:</b> '+_esc(d.notes)+'</div>':'')+
   '</div>'+
-  '<footer class="ftr"><div class="thanks">شكراً لتعاملكم معنا</div><div>'+_esc(d.shop)+'</div></footer>'+
+  '<footer class="ftr"><div class="thanks">شكراً لتعاملكم معنا</div><div class="shop-sm">'+_esc(d.shop)+'</div></footer>'+
   '</div>';
+}
+
+/* تقسيم الفاتورة على صفحات A4: كل صفحة بتتبني بالكامل (رأس + أصناف كاملة + فوتر)،
+   فمفيش صف بيتقطع بين صفحتين. */
+function paginateInvoiceSheet(doc){
+  doc=doc||document;
+  var src=doc.getElementById("sheet-src");
+  if(!src)return 0;
+  var PAGE_H=900;             /* ارتفاع المحتوى في الصفحة (بهامش أمان للطباعة) */
+  var avail=PAGE_H-8;
+  var hdr=src.querySelector(".hdr");
+  var tbl=src.querySelector(".tbl");
+  if(!tbl)return 0;
+  var thead=tbl.querySelector("thead");
+  var rows=[].slice.call(tbl.querySelectorAll("tbody tr"));
+  var tail=src.querySelector(".sumwrap");
+  var hdrH=hdr?hdr.offsetHeight:0;
+  var thH=thead?thead.offsetHeight:30;
+  var tailH=tail?tail.offsetHeight:0;
+  var rowH=rows.map(function(r){return Math.max(1,Math.ceil(r.getBoundingClientRect().height));});
+  function pageStart(p){return (p===0?hdrH+thH+14:thH+12);}
+  function fits(N){
+    var p=0,used=pageStart(0);
+    for(var i=0;i<rows.length;i++){
+      var room=avail-((p===N-1)?tailH:0);
+      if(used+rowH[i]>room){ p++; if(p>=N)return false; used=pageStart(p); }
+      used+=rowH[i];
+    }
+    return true;
+  }
+  var N=1;
+  while(N<rows.length&&!fits(N))N++;
+  var pages=[],i=0,p=0;
+  while(i<rows.length&&p<N){
+    var isLast=(p===N-1);
+    var used=pageStart(p);
+    var room=avail-(isLast?tailH:0);
+    var want=Math.ceil((rows.length-i)/(N-p));
+    var idx=[];
+    while(i<rows.length&&idx.length<want&&(used+rowH[i])<=room){idx.push(i);used+=rowH[i];i++;}
+    if(!idx.length){idx.push(i);used+=rowH[i];i++;}
+    pages.push({idx:idx,first:(p===0)});
+    p++;
+  }
+  while(i<rows.length){pages[pages.length-1].idx.push(i);i++;}
+
+  var out=doc.getElementById("pages");
+  if(!out)return 0;
+  out.innerHTML="";
+  var shopEl=src.querySelector(".ftr .shop-sm")||src.querySelector(".ftr div:last-child");
+  var shopTxt=shopEl?shopEl.textContent:"";
+  pages.forEach(function(pg,pi){
+    var page=doc.createElement("div");
+    page.className="page"+(pi===pages.length-1?" last":"");
+    if(pg.first&&hdr)page.appendChild(hdr.cloneNode(true));
+    var t=tbl.cloneNode(false);
+    if(thead)t.appendChild(thead.cloneNode(true));
+    var tb=doc.createElement("tbody");
+    pg.idx.forEach(function(ri){tb.appendChild(rows[ri]);});
+    t.appendChild(tb);
+    page.appendChild(t);
+    if(pi===pages.length-1&&tail)page.appendChild(tail);
+    var f=doc.createElement("div");
+    f.className="pfoot";
+    var a=doc.createElement("span");a.className="thx";a.textContent="شكراً لتعاملكم معنا";
+    var b=doc.createElement("span");b.textContent=shopTxt;
+    f.appendChild(a);f.appendChild(b);
+    page.appendChild(f);
+    out.appendChild(page);
+  });
+  src.style.display="none";
+  return pages.length;
 }
 function buildInvoicePrintHtml(){
   return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">'+
@@ -2966,7 +3038,10 @@ function buildInvoicePrintHtml(){
   '<link rel="preconnect" href="https://fonts.googleapis.com">'+
   '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'+
   '<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">'+
-  '<style>'+_invoicePrintCss()+'</style></head><body>'+_invoiceSheetHtml()+'</body></html>';
+  '<style>'+_invoicePrintCss()+'</style></head><body>'+
+  '<div id="sheet-src">'+_invoiceSheetHtml()+'</div><div id="pages"></div>'+
+  '<script>window.addEventListener("load",function(){try{('+paginateInvoiceSheet.toString()+')(document);}catch(e){console.warn(e);}});<\/script>'+
+  '</body></html>';
 }
 function mountPrintSheet(){
   var old=document.getElementById("__printSheet");if(old)old.remove();
@@ -3033,6 +3108,7 @@ async function exportPDF(){
       const source=mountPrintSheet();
       if(!source) throw new Error("لم يتم تجهيز الفاتورة للطباعة");
       try{ await document.fonts.ready; }catch(e){}
+      try{ paginateInvoiceSheet(document); }catch(e){ console.warn("paginate:",e); }
 
       const filename=getInvoiceFileBaseName()+".pdf";
       // تسريع التصدير على Android: دقة 1.2 بدل 2 وجودة JPEG أقل.
