@@ -561,6 +561,23 @@
   .native-role-card h2{margin:0;color:#1c2b4a;font-size:24px}.native-role-card p{margin:8px 0 20px;color:#79706e;font-size:13px}
   .native-role-buttons{display:grid;grid-template-columns:1fr 1fr;gap:12px}.native-role-btn{border:0;border-radius:13px;padding:15px 10px;font-family:inherit;font-size:15px;font-weight:800;cursor:pointer}.native-role-btn.manager{background:#c9822f;color:#fff}.native-role-btn.preparer{background:#1c2b4a;color:#fff}.native-role-badge{display:inline-block;background:#f3efe4;color:#9c5a28;border-radius:999px;padding:5px 10px;font-size:11px;font-weight:800;margin-bottom:10px}
   @media(max-width:480px){.native-role-buttons{grid-template-columns:1fr}.native-role-card{padding:20px}}
+/* ===== بوابة الدخول ===== */
+#authGate{position:fixed;inset:0;z-index:30000;background:#f6f4ef;display:none;align-items:center;justify-content:center;padding:22px;overflow:auto;-webkit-overflow-scrolling:touch}
+#authGate.open{display:flex}
+#authGate .auth-card{background:#fff;border:1px solid #e6ddca;border-radius:16px;padding:22px 20px;width:100%;max-width:350px;box-shadow:0 10px 30px rgba(28,43,74,.14);font-family:'Cairo',Tahoma,sans-serif}
+#authGate h1{font-size:19px;margin:0 0 4px;color:#1c2b4a;font-weight:800}
+#authGate .auth-sub{margin:0 0 16px;font-size:12px;color:#79706e;line-height:1.7}
+#authGate .auth-field{margin-bottom:12px}
+#authGate .auth-field label{display:block;font-size:12px;font-weight:800;margin-bottom:5px;color:#1c2b4a}
+#authGate .auth-field input{width:100%;font-family:inherit;font-size:15px;padding:11px 12px;border:1px solid #e6ddca;border-radius:9px;background:#fff;color:#241f1a;box-sizing:border-box}
+#authGate .auth-btn{width:100%;border:0;border-radius:10px;padding:12px;font-family:inherit;font-size:15px;font-weight:800;background:#c9822f;color:#fff;cursor:pointer;margin-top:2px}
+#authGate .auth-btn:disabled{opacity:.6;cursor:not-allowed}
+#authGate .auth-link{display:block;width:100%;text-align:center;margin-top:12px;font-family:inherit;font-size:12px;font-weight:800;color:#9c5a28;text-decoration:underline;background:none;border:0;cursor:pointer}
+#authGate .auth-msg{font-size:12px;font-weight:700;margin-top:10px;min-height:18px;text-align:center;color:#79706e;line-height:1.6}
+#authGate .auth-msg.err{color:#b3452f}
+#authGate .auth-msg.ok{color:#238b57}
+#authLogout{position:fixed;bottom:10px;left:10px;z-index:29999;background:rgba(255,255,255,.92);border:1px solid #e6ddca;color:#79706e;font-family:'Cairo',Tahoma,sans-serif;font-size:11px;font-weight:800;padding:6px 11px;border-radius:999px;cursor:pointer;display:none;box-shadow:0 2px 8px rgba(28,43,74,.08)}
+#authLogout.show{display:block}
 </style>
 </head>
 <body>
@@ -2671,8 +2688,166 @@ async function init(){
   showNativeRoleGateIfNeeded();
 }
 
-document.addEventListener("DOMContentLoaded", init);
+/* =========================================================
+   بوابة الدخول — Supabase Auth
+   لا يعمل التطبيق قبل تسجيل الدخول، والجلسة محفوظة على الجهاز.
+   ========================================================= */
+var AUTH_STATE={started:false,recovery:false,booting:false};
+function authClient(){
+  try{
+    if(typeof supabaseClient!=="undefined"&&supabaseClient) return supabaseClient;
+    if(typeof sb!=="undefined"&&sb) return sb;
+  }catch(e){}
+  return null;
+}
+function authQ(id){return document.getElementById(id);}
+function authMsg(id,text,kind){var el=authQ(id);if(!el)return;el.textContent=text||"";el.className="auth-msg"+(kind?" "+kind:"");}
+function authGateOpen(open){var g=authQ("authGate");if(!g)return;g.classList.toggle("open",!!open);g.setAttribute("aria-hidden",open?"false":"true");}
+function authView(which){
+  var login=authQ("authLoginView"),set=authQ("authSetView"),logout=authQ("authLogout");
+  if(login)login.style.display=which==="login"?"block":"none";
+  if(set)set.style.display=which==="set"?"block":"none";
+  if(logout)logout.classList.toggle("show",which==="app");
+}
+function authStartApp(){
+  authGateOpen(false);authView("app");
+  if(AUTH_STATE.started)return;
+  AUTH_STATE.started=true;
+  Promise.resolve().then(function(){return init();}).catch(function(e){console.error("init:",e);});
+}
+function authErrorText(err){
+  var m=String((err&&(err.message||err.error_description))||err||"");
+  if(/invalid login credentials/i.test(m))return "البريد أو كلمة المرور غير صحيحة.";
+  if(/email not confirmed/i.test(m))return "الإيميل لسه متأكدش. افتح لينك التفعيل اللي في بريدك.";
+  if(/rate limit|too many|only request this after/i.test(m))return "محاولات كثيرة. استنى شوية وجرب تاني.";
+  if(/user not found/i.test(m))return "مفيش حساب بالبريد ده.";
+  if(/password should be|weak password|at least/i.test(m))return "كلمة المرور ضعيفة. خليها 6 حروف على الأقل.";
+  if(/fetch|network|failed to fetch|timeout/i.test(m))return "مفيش اتصال بالسيرفر. راجع الإنترنت وجرب تاني.";
+  return m?("تعذر إتمام العملية: "+m):"تعذر إتمام العملية.";
+}
+async function authLogin(ev){
+  if(ev)ev.preventDefault();
+  var cli=authClient();
+  if(!cli){authMsg("authLoginMsg","تعذر تحميل الاتصال بالسيرفر. راجع الإنترنت وأعد تحميل الصفحة.","err");return false;}
+  var emailEl=authQ("authEmail"),passEl=authQ("authPass"),btn=authQ("authLoginBtn");
+  var email=(emailEl&&emailEl.value||"").trim(),pass=(passEl&&passEl.value)||"";
+  if(!email||!pass){authMsg("authLoginMsg","اكتب البريد الإلكتروني وكلمة المرور.","err");return false;}
+  if(btn)btn.disabled=true;
+  authMsg("authLoginMsg","جارٍ الدخول...","");
+  try{
+    var r=await cli.auth.signInWithPassword({email:email,password:pass});
+    if(r.error)throw r.error;
+    if(passEl)passEl.value="";
+    authMsg("authLoginMsg","","");
+    authStartApp();
+  }catch(err){
+    authMsg("authLoginMsg",authErrorText(err),"err");
+  }finally{
+    if(btn)btn.disabled=false;
+  }
+  return false;
+}
+async function authForgot(){
+  var cli=authClient();
+  if(!cli){authMsg("authLoginMsg","تعذر تحميل الاتصال بالسيرفر.","err");return;}
+  var emailEl=authQ("authEmail");
+  var email=(emailEl&&emailEl.value||"").trim();
+  if(!email){authMsg("authLoginMsg","اكتب بريدك الإلكتروني الأول، وبعدين اضغط «نسيت الباسورد».","err");if(emailEl)emailEl.focus();return;}
+  authMsg("authLoginMsg","جارٍ الإرسال...","");
+  try{
+    var redirectTo=location.origin+location.pathname;
+    var r=await cli.auth.resetPasswordForEmail(email,{redirectTo:redirectTo});
+    if(r.error)throw r.error;
+    authMsg("authLoginMsg","بعتنا لينك على بريدك. افتحه وحدد كلمة مرور جديدة.","ok");
+  }catch(err){
+    authMsg("authLoginMsg",authErrorText(err),"err");
+  }
+}
+async function authSetPassword(ev){
+  if(ev)ev.preventDefault();
+  var cli=authClient();
+  if(!cli)return false;
+  var a=authQ("authNewPass"),b=authQ("authNewPass2"),btn=authQ("authSetBtn");
+  var p1=(a&&a.value)||"",p2=(b&&b.value)||"";
+  if(p1.length<6){authMsg("authSetMsg","كلمة المرور 6 حروف على الأقل.","err");return false;}
+  if(p1!==p2){authMsg("authSetMsg","كلمتين المرور مش زي بعض.","err");return false;}
+  if(btn)btn.disabled=true;
+  authMsg("authSetMsg","جارٍ الحفظ...","");
+  try{
+    var r=await cli.auth.updateUser({password:p1});
+    if(r.error)throw r.error;
+    authMsg("authSetMsg","تم حفظ كلمة المرور.","ok");
+    try{history.replaceState(null,"",location.pathname+location.search);}catch(e){}
+    if(a)a.value="";if(b)b.value="";
+    AUTH_STATE.recovery=false;
+    setTimeout(authStartApp,400);
+  }catch(err){
+    authMsg("authSetMsg",authErrorText(err),"err");
+  }finally{
+    if(btn)btn.disabled=false;
+  }
+  return false;
+}
+async function authLogout(){
+  if(!confirm("تسجيل الخروج من هذا الجهاز؟"))return;
+  var cli=authClient();
+  try{if(cli)await cli.auth.signOut();}catch(e){console.warn("signOut:",e);}
+  try{location.replace(location.pathname+location.search);}catch(e){location.reload();}
+}
+async function authBoot(){
+  if(AUTH_STATE.booting)return;
+  AUTH_STATE.booting=true;
+  var cli=authClient();
+  if(!cli){
+    authGateOpen(true);authView("login");
+    authMsg("authLoginMsg","تعذر تحميل مكتبة الدخول. راجع الإنترنت وأعد تحميل الصفحة.","err");
+    return;
+  }
+  var hash=location.hash||"";
+  var linkType=/type=(recovery|invite)/.test(hash);
+  cli.auth.onAuthStateChange(function(event){
+    if(event==="PASSWORD_RECOVERY"){AUTH_STATE.recovery=true;authGateOpen(true);authView("set");}
+    else if(event==="SIGNED_OUT"){AUTH_STATE.started=false;authGateOpen(true);authView("login");}
+  });
+  var session=null;
+  try{
+    var r=await cli.auth.getSession();
+    session=(r&&r.data)?r.data.session:null;
+  }catch(e){console.warn("getSession:",e);}
+  if(AUTH_STATE.recovery||(linkType&&session)){authGateOpen(true);authView("set");return;}
+  if(session){authStartApp();return;}
+  authGateOpen(true);authView("login");
+}
+
+document.addEventListener("DOMContentLoaded", authBoot);
 </script>
+<div id="authGate" class="open" aria-hidden="false">
+  <div class="auth-card">
+    <div id="authLoginView">
+      <h1>الأصيل</h1>
+      <p class="auth-sub">سجّل الدخول للمتابعة</p>
+      <form id="authLoginForm" onsubmit="return authLogin(event)">
+        <div class="auth-field"><label for="authEmail">البريد الإلكتروني</label><input id="authEmail" type="email" autocomplete="username" inputmode="email" dir="ltr" required></div>
+        <div class="auth-field"><label for="authPass">كلمة المرور</label><input id="authPass" type="password" autocomplete="current-password" required></div>
+        <button id="authLoginBtn" class="auth-btn" type="submit">دخول</button>
+      </form>
+      <button type="button" class="auth-link" onclick="authForgot()">نسيت الباسورد</button>
+      <div class="auth-msg" id="authLoginMsg"></div>
+    </div>
+    <div id="authSetView" style="display:none">
+      <h1>تعيين كلمة المرور</h1>
+      <p class="auth-sub">اكتب كلمة مرور جديدة لحسابك، وبعدها تدخل على طول.</p>
+      <form id="authSetForm" onsubmit="return authSetPassword(event)">
+        <div class="auth-field"><label for="authNewPass">كلمة المرور الجديدة</label><input id="authNewPass" type="password" autocomplete="new-password" minlength="6" required></div>
+        <div class="auth-field"><label for="authNewPass2">تأكيد كلمة المرور</label><input id="authNewPass2" type="password" autocomplete="new-password" minlength="6" required></div>
+        <button id="authSetBtn" class="auth-btn" type="submit">حفظ ومتابعة</button>
+      </form>
+      <div class="auth-msg" id="authSetMsg"></div>
+    </div>
+  </div>
+</div>
+<button id="authLogout" type="button" onclick="authLogout()">تسجيل الخروج</button>
+
 <div id="nativeRoleGate" class="native-role-gate" aria-hidden="true"><div class="native-role-card"><div class="native-role-badge">تطبيق الأصيل</div><h2>اختر وضع التطبيق</h2><p>سيتم حفظ الاختيار على هذا الجهاز ويمكن تغييره لاحقًا.</p><div class="native-role-buttons"><button type="button" class="native-role-btn manager" onclick="setNativeAppRole('manager')">👨‍💼 وضع المدير</button><button type="button" class="native-role-btn preparer" onclick="setNativeAppRole('preparer')">📦 وضع المحضر</button></div></div></div>
 </body>
 </html>
