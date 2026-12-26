@@ -187,6 +187,7 @@
       <button class="nav-item" data-screen="products" onclick="go('products')"><span class="ico">📦</span> أصناف</button>
       <button class="nav-item" data-screen="orders" onclick="go('orders')"><span class="ico">🚚</span> تحضير</button>
       <button class="nav-item" data-screen="reports" onclick="go('reports')"><span class="ico">📊</span> تقارير</button>
+      <button class="nav-item" data-screen="accounts" onclick="go('accounts')"><span class="ico">🔐</span> الحسابات</button>
     </nav>
     <div class="side-foot">
       <div class="side-user" id="sideUser">—</div>
@@ -326,7 +327,8 @@ const SCREENS = {
   clients:{title:"عملاء", sub:"أسماء وأرقام وعدد الفواتير وإجمالي الشراء", render:renderClients},
   products:{title:"أصناف", sub:"إضافة وتعديل وحذف — والتعديل يظهر في التطبيق فورًا", render:renderProducts},
   orders:{title:"تحضير", sub:"الطلبات المفتوحة وحالتها", render:renderOrders},
-  reports:{title:"تقارير", sub:"مبيعات الشهر وأكتر الأصناف مبيعًا والخصومات", render:renderReports}
+  reports:{title:"تقارير", sub:"مبيعات الشهر وأكتر الأصناف مبيعًا والخصومات", render:renderReports},
+  accounts:{title:"الحسابات", sub:"مين داخل وامتى ومن أي جهاز — وتعيين باسورد", render:renderAccounts}
 };
 function go(name){
   CURRENT=name;
@@ -779,6 +781,115 @@ async function openOrder(id){
   }catch(err){
     document.getElementById("modalBody").innerHTML='<div class="empty">تعذر التحميل: '+esc(err&&err.message?err.message:err)+'</div>';
   }
+}
+
+/* ============ الحسابات ============ */
+/* البيانات من دالة public.team_accounts() (security definer) — بترجّع صفوف
+   للمدير بس، ومن غير أي باسورد أو توكن. */
+const ACC={rows:[]};
+function deviceLabel(ua){
+  var s=String(ua||"");
+  if(!s) return "—";
+  var dev="";
+  var m=/Android[^;)]*;?\s*([^;)]+)?/.exec(s); if(m) dev="أندرويد"+(m[1]?" — "+m[1].trim():"");
+  if(/iPhone/.test(s)) dev="آيفون";
+  if(/iPad/.test(s)) dev="آيباد";
+  if(!dev && /Windows/.test(s)) dev="ويندوز";
+  if(!dev && /Macintosh|Mac OS X/.test(s)) dev="ماك";
+  if(!dev && /Linux/.test(s)) dev="لينكس";
+  if(!dev) dev="جهاز غير معروف";
+  if(/wv\)/.test(s)) dev+=" · داخل التطبيق";
+  else if(/Chrome\//.test(s) && !/Edg\//.test(s)) dev+=" · كروم";
+  else if(/Safari\//.test(s) && !/Chrome\//.test(s)) dev+=" · سفاري";
+  return dev;
+}
+function rolePill(role){
+  if(role==="manager") return '<span class="pill ok">مدير</span>';
+  if(role==="preparer") return '<span class="pill wait">محضر</span>';
+  return '<span class="pill off">بدون دور</span>';
+}
+async function renderAccounts(){
+  var el=document.getElementById("screen");
+  el.innerHTML='<div class="card"><div class="toolbar"><span class="count-chip" id="accCount">—</span>'+
+    '<button class="btn" onclick="loadAccounts()">↻ تحديث</button></div>'+
+    '<div id="accTable"><div class="empty">جارٍ التحميل...</div></div>'+
+    '<div class="muted" style="margin-top:10px">تغيير الباسورد بيتم من السيرفر (دالة admin-set-password). لو الدالة لسه مش منشورة، الشاشة بتبعت لينك إعادة تعيين على بريد الحساب بدالها.</div></div>';
+  await loadAccounts();
+}
+async function loadAccounts(){
+  var box=document.getElementById("accTable");
+  try{
+    var r=await sb.from("team_sessions").select("user_id,email,created_at,updated_at,last_sign_in_at,user_agent,ip,aal");
+    if(r.error) throw r.error;
+    var roles={};
+    try{
+      var rr=await sb.from("app_roles").select("user_id,role");
+      if(!rr.error)(rr.data||[]).forEach(function(x){ roles[String(x.user_id)]=x.role; });
+    }catch(e){}
+    ACC.rows=(r.data||[]).map(function(a){ return Object.assign({},a,{role:roles[String(a.user_id)]||""}); });
+    document.getElementById("accCount").textContent=ACC.rows.length+" حساب";
+    if(!ACC.rows.length){ box.innerHTML='<div class="empty">مفيش حسابات ظاهرة. الدالة team_accounts لسه مااتطبقتش على قاعدة البيانات.</div>'; return; }
+    box.innerHTML='<div class="table-wrap"><table><thead><tr><th>الحساب</th><th>الدور</th><th>آخر دخول</th><th>آخر ظهور</th><th>الجهاز</th><th></th></tr></thead><tbody>'+
+      ACC.rows.map(function(a){
+        return '<tr><td><b>'+esc(a.email||"—")+'</b></td><td>'+rolePill(a.role)+'</td>'+
+          '<td class="muted">'+(a.last_sign_in_at?fmtDateTime(a.last_sign_in_at):"—")+'</td>'+
+          '<td class="muted">'+(a.updated_at?fmtDateTime(a.updated_at):"—")+'</td>'+
+          '<td class="muted">'+esc(deviceLabel(a.user_agent))+'</td>'+
+          '<td><button class="btn sm" onclick="openPasswordForm(\''+esc(a.user_id)+'\')">تعيين باسورد</button></td></tr>';
+      }).join("")+'</tbody></table></div>';
+  }catch(err){
+    box.innerHTML='<div class="empty">تعذر تحميل الحسابات: '+esc(err&&err.message?err.message:err)+'</div>';
+  }
+}
+function accById(id){ return (ACC.rows||[]).filter(function(x){ return String(x.user_id)===String(id); })[0]; }
+function openPasswordForm(userId){
+  var a=accById(userId); if(!a) return;
+  openModal("تعيين باسورد",
+    '<p style="margin:0 0 12px">هتغيّر باسورد الحساب: <b>'+esc(a.email)+'</b> ('+(a.role==="preparer"?"محضر":"مدير")+')</p>'+
+    '<div class="form-grid"><div class="fld full"><label>الباسورد الجديد (٨ حروف على الأقل)</label><input id="npw" type="password" autocomplete="new-password"></div>'+
+    '<div class="fld full"><label>تأكيد الباسورد</label><input id="npw2" type="password" autocomplete="new-password"></div></div>'+
+    '<div class="msg" id="pwMsg"></div>',
+    '<button class="btn primary" onclick="savePassword(\''+esc(userId)+'\')">حفظ الباسورد</button>'+
+    '<button class="btn" onclick="closeModal()">إلغاء</button>');
+}
+async function savePassword(userId){
+  var a=accById(userId); if(!a) return;
+  var p1=document.getElementById("npw").value||"";
+  var p2=document.getElementById("npw2").value||"";
+  var msg=document.getElementById("pwMsg");
+  function bad(t){ msg.textContent=t; msg.className="msg err"; }
+  if(p1.length<8){ bad("الباسورد لازم ٨ حروف على الأقل."); return; }
+  if(p1!==p2){ bad("الباسوردين مش زي بعض."); return; }
+  msg.textContent="جارٍ الحفظ..."; msg.className="msg";
+  var done=false;
+  try{
+    var r=await sb.functions.invoke("admin-set-password",{body:{user_id:userId,password:p1}});
+    if(!r.error && r.data && r.data.ok){ done=true; }
+    else if(r.error){
+      var m=String((r.error&&r.error.message)||r.error||"");
+      if(/not_manager/i.test(m)){ bad("الحساب اللي داخل مش مدير — مش مسموح."); return; }
+      if(/weak_password/i.test(m)){ bad("الباسورد ضعيف. جرّب واحد أقوى."); return; }
+      // أي خطأ تاني (غالبًا الفانكشن لسه مش منشورة) → نكمّل بمسار لينك الإعادة
+      console.warn("admin-set-password:",m);
+    }
+  }catch(e){ console.warn("admin-set-password:",e); }
+  if(!done){
+    try{
+      var rr=await sb.auth.resetPasswordForEmail(a.email,{redirectTo:location.origin+location.pathname});
+      if(rr.error) throw rr.error;
+      msg.className="msg ok";
+      msg.textContent="دالة تعيين الباسورد مش متاحة لسه، فبعتنا لينك إعادة تعيين على "+a.email+". افتحه وحدد الباسورد الجديد.";
+      toast("اتبعت لينك إعادة تعيين.","ok");
+      return;
+    }catch(err){
+      bad("تعذر تعيين الباسورد: "+((err&&err.message)||err));
+      return;
+    }
+  }
+  msg.className="msg ok";
+  msg.textContent="تم تغيير الباسورد.";
+  toast("تم تغيير باسورد "+a.email+".","ok");
+  setTimeout(closeModal,900);
 }
 
 /* ============ تقارير ============ */
