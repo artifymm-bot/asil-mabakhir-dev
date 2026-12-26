@@ -3995,7 +3995,7 @@ async function loadBin(){
   try{
     try{
       var cutoff=new Date(Date.now()-BIN_KEEP_DAYS*86400000).toISOString();
-      await supabaseClient.from("deleted_bin").delete().lt("created_at",cutoff);
+      await supabaseClient.from("deleted_bin").delete().lt("created_at",cutoff).neq("kind","product");
     }catch(pe){console.warn("bin purge:",pe);}
     var r=await supabaseClient.from("deleted_bin").select("id,created_at,kind,ref_id,label,deleted_by,payload").order("created_at",{ascending:false}).limit(100);
     if(r.error)throw r.error;
