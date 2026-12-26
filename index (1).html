@@ -2261,6 +2261,7 @@ function categoryOptionsHTML(selectedCode){
 let PRODUCT_OVERRIDES = {};
 let CUSTOM_PRODUCTS = [];
 let SUPABASE_PRODUCT_IMAGES = {};
+let DELETED_PRODUCT_CODES = {};
 
 function getProducts(){
   const base = PRODUCTS.map(p => {
@@ -2272,12 +2273,35 @@ function getProducts(){
     };
   });
   const all = base.concat(CUSTOM_PRODUCTS.map(p => ({...p})));
-  return all.sort((a,b)=>productDisplayIndex(a.code)-productDisplayIndex(b.code));
+  const visible = all.filter(p => !DELETED_PRODUCT_CODES[String((p&&p.code)||"").trim()]);
+  return visible.sort((a,b)=>productDisplayIndex(a.code)-productDisplayIndex(b.code));
+}
+
+async function loadDeletedProductCodes(){
+  DELETED_PRODUCT_CODES = {};
+  try{
+    if(!supabaseClient) return;
+    const b = await supabaseClient.from("deleted_bin").select("label,payload").eq("kind","product").limit(500);
+    if(b.error) throw b.error;
+    (b.data||[]).forEach(function(row){
+      const pr = (row && row.payload && row.payload.product) ? row.payload.product : null;
+      let code = pr ? String(pr.code||"").trim() : "";
+      if(!code){
+        const m = String((row && row.label)||"").match(/^\u0635\u0646\u0641\s+(\S+)/);
+        if(m && m[1]) code = m[1].trim();
+      }
+      if(code) DELETED_PRODUCT_CODES[code] = true;
+    });
+  }catch(err){
+    console.warn("loadDeletedProductCodes:",err);
+    DELETED_PRODUCT_CODES = {};
+  }
 }
 
 async function loadProductsFromSupabase(){
   try{
     if(!supabaseClient) return;
+    await loadDeletedProductCodes();
     const r=await supabaseClient
       .from("products")
       .select("id,code,name,price,image_url")
@@ -2308,7 +2332,7 @@ async function loadProductsFromSupabase(){
     // إظهار أي صنف أُضيف مركزيًا في Supabase ولم يكن موجودًا في القائمة الثابتة.
     remoteRows.forEach(p=>{
       const code=String(p.code||"").trim();
-      if(!code || PRODUCTS.some(x=>x.code===code)) return;
+      if(!code || DELETED_PRODUCT_CODES[code] || PRODUCTS.some(x=>x.code===code)) return;
       PRODUCTS.push({
         id:p.id,
         code,
@@ -3987,7 +4011,7 @@ function renderBin(){
   var rows=window.__binRows||[];
   if(!rows.length){list.innerHTML='<div class="bin-empty">مفيش حاجة محذوفة. أي حذف هيروح هنا ويتسترجع من نفس الشاشة.</div>';return;}
   list.innerHTML=rows.map(function(b){
-    var kind=b.kind==="invoice"?"فاتورة":"سجل تحضير";
+    var kind=b.kind==="invoice"?"فاتورة":(b.kind==="product"?"صنف":"سجل تحضير");
     var days=daysAgoCount(b.created_at);
     var left=Math.max(0,BIN_KEEP_DAYS-days);
     return '<div class="bin-row"><div class="bin-top"><div><span class="bin-kind">'+kind+'</span>'+
@@ -4012,6 +4036,17 @@ async function restoreBinEntry(id){
       if(p.revisions&&p.revisions.length){var r3=await supabaseClient.from("invoice_revisions").insert(p.revisions);if(r3.error)throw r3.error;}
       if(p.orders&&p.orders.length){var r4=await supabaseClient.from("orders").insert(p.orders);if(r4.error)throw r4.error;}
       if(p.order_items&&p.order_items.length){var r5=await supabaseClient.from("order_items").insert(p.order_items);if(r5.error)throw r5.error;}
+    }else if(row.kind==="product"){
+      var pr=p.product||{};
+      if(!pr.code)throw new Error("بيانات الصنف المحذوف ناقصة");
+      var prodIns={code:String(pr.code),name:String(pr.name||""),price:Number(pr.price)||0};
+      var rp=await supabaseClient.from("products").insert(prodIns);if(rp.error)throw rp.error;
+      if(pr.image_url){
+        var ru=await supabaseClient.from("products").update({image_url:String(pr.image_url)}).eq("code",String(pr.code));
+        if(ru.error)console.warn("restore product image:",ru.error.message||ru.error);
+      }
+      await loadProductsFromSupabase();
+      try{populateProductPicker();}catch(e){}
     }else{
       if(p.order){var o1=await supabaseClient.from("orders").insert(p.order);if(o1.error)throw o1.error;}
       if(p.order_items&&p.order_items.length){var o2=await supabaseClient.from("order_items").insert(p.order_items);if(o2.error)throw o2.error;}
