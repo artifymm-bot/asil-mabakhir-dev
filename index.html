@@ -788,6 +788,10 @@ body.preparer-mode .prep-role-switch{display:inline-block}
 #authGate .auth-msg.ok{color:#238b57}
 #authLogout{position:fixed;bottom:10px;left:10px;z-index:29999;background:rgba(255,255,255,.92);border:1px solid #e6ddca;color:#79706e;font-family:'Cairo',Tahoma,sans-serif;font-size:11px;font-weight:800;padding:6px 11px;border-radius:999px;cursor:pointer;display:none;box-shadow:0 2px 8px rgba(28,43,74,.08)}
 #authLogout.show{display:block}
+#authWho{position:fixed;bottom:42px;left:10px;z-index:29999;background:rgba(255,255,255,.94);border:1px solid #e6ddca;color:#79706e;font-family:'Cairo',Tahoma,sans-serif;font-size:10.5px;font-weight:800;padding:5px 11px;border-radius:999px;display:none;box-shadow:0 2px 8px rgba(28,43,74,.08);max-width:88vw;text-align:right}
+#authWho.show{display:block}
+#authWho.warn{color:#b3452f;border-color:#e8c5bc}
+.empty-account{margin-top:10px;font-size:11.5px;line-height:1.8;color:#79706e;background:#faf8f2;border:1px solid #e6ddca;border-radius:9px;padding:8px 11px;text-align:right}
 </style>
 </head>
 <body>
@@ -1688,6 +1692,12 @@ function openAppSubscreen(id){
 function isPreparerMode(){
   return new URLSearchParams(window.location.search).get("mode")==="preparer";
 }
+/* مصدر واحد للحقيقة: دور الحساب من app_roles هو الحاكم، وبعده وضع اللينك، وأخيرًا المحفوظ على الجهاز. */
+function isPreparer(){
+  if(window.__appRole) return window.__appRole==="preparer";
+  if(isPreparerMode()) return true;
+  return getAppRole()==="preparer";
+}
 function enterPreparerMode(){
   document.body.classList.add("preparer-mode");
   const screen=document.getElementById("ordersScreen");
@@ -1944,7 +1954,7 @@ function invoicePreparationLabel(inv){const rev=getLatestInvoiceRevision(inv);if
 function invoicePreparationClass(inv){const rev=getLatestInvoiceRevision(inv);if(rev?.status==="pending")return "revised";const o=getInvoicePreparationRecord(inv);return o?.status==="preparing"?"preparing":o?.status==="completed"?"completed":"draft";}
 function invoicePreparationButton(inv){const rev=getLatestInvoiceRevision(inv);if(rev?.status==="pending")return '<button type="button" class="history-revision-btn" onclick="sendInvoiceFromHistoryToPreparation(&quot;'+inv.id+'&quot;)">📦 إرسال التعديل للتحضير</button>';const o=getInvoicePreparationRecord(inv);if(o?.status==="preparing")return '<button type="button" class="history-prep-btn" disabled>⏳ جاري التحضير</button>';if(o?.status==="completed")return '<button type="button" class="history-prep-btn" disabled>✓ تم التحضير</button>';return '<button type="button" class="history-prep-btn" onclick="sendInvoiceFromHistoryToPreparation(&quot;'+inv.id+'&quot;)">📦 إرسال للتحضير</button>';}
 function renderInvoiceHistory(term=""){
-  const list=document.getElementById("invoiceHistoryList");if(!list)return;const termText=String(term||"").trim();const q=termText.toLowerCase();const rows=(window.__invoiceHistory||[]).filter(inv=>!q||String(inv.invoice_number||"").toLowerCase().includes(q)||String(inv.client_name||"").toLowerCase().includes(q));if(!rows.length){list.innerHTML=q?'<div class="history-empty">مفيش نتائج لـ «'+escapeHtml(termText)+'».<br>جرّب رقم فاتورة أو اسم عميل تاني.<br><button type="button" class="btn-history" style="margin-top:10px" onclick="clearInvoiceHistorySearch()">✕ امسح البحث</button></div>':'<div class="history-empty">لا توجد فواتير محفوظة بعد.</div>';return;}
+  const list=document.getElementById("invoiceHistoryList");if(!list)return;const termText=String(term||"").trim();const q=termText.toLowerCase();const rows=(window.__invoiceHistory||[]).filter(inv=>!q||String(inv.invoice_number||"").toLowerCase().includes(q)||String(inv.client_name||"").toLowerCase().includes(q));if(!rows.length){list.innerHTML=q?'<div class="history-empty">مفيش نتائج لـ «'+escapeHtml(termText)+'».<br>جرّب رقم فاتورة أو اسم عميل تاني.<br><button type="button" class="btn-history" style="margin-top:10px" onclick="clearInvoiceHistorySearch()">✕ امسح البحث</button></div>':'<div class="history-empty">لا توجد فواتير محفوظة بعد.'+emptyAccountNote()+'</div>';return;}
   list.innerHTML=rows.map(inv=>{const label=invoicePreparationLabel(inv),cls=invoicePreparationClass(inv),rev=getLatestInvoiceRevision(inv);const revisionHtml=rev?.status==="pending"?'<div class="history-revision">🔄 التعديل رقم '+escapeHtml(String(rev.revision_number))+': '+escapeHtml(rev.change_summary||"تم تعديل الفاتورة")+'</div>':"";const acts=(inv.activity||[]);const actLine=acts.length?'<div class="history-activity">🕘 آخر نشاط: '+escapeHtml(activityText(acts[0]))+' — '+escapeHtml(acts[0].actor||"")+' — '+escapeHtml(fmtDateTimeLatin(acts[0].created_at))+'</div>':"";return '<div class="history-row"><div class="history-row-main"><div><div class="history-number">فاتورة رقم '+escapeHtml(inv.invoice_number)+'</div><div class="history-client">العميل: '+escapeHtml(inv.client_name||"بدون اسم")+'</div><div class="history-meta">التاريخ: '+escapeHtml(formatHistoryDate(inv.created_at))+' — آخر تعديل: '+escapeHtml(formatHistoryDate(inv.updated_at||inv.created_at))+'</div><span class="history-status '+cls+'">الحالة: '+escapeHtml(label)+'</span>'+revisionHtml+actLine+'</div><div class="history-total">'+formatMoney(inv.total)+'</div></div><div class="history-actions"><button type="button" class="history-open" onclick="openInvoiceFromHistory(&quot;'+inv.id+'&quot;)">فتح وتعديل</button>'+invoicePreparationButton(inv)+'<button type="button" class="history-delete" onclick="deleteInvoiceFromHistory(&quot;'+inv.id+'&quot;)">حذف</button></div></div>';}).join("");
 }
 function clearInvoiceHistorySearch(){
@@ -2515,24 +2525,51 @@ function prepareEditProduct(){
   const input=document.getElementById("manageProductImage"); if(input) input.value="";
   showManagedImage(managedProductImage);
 }
-function saveManagedProduct(){
+/* الصنف بيتحفظ في الكتالوج المركزي (Supabase) مش على الجهاز.
+   قبل كده كان بيتكتب في localStorage بس، والرسالة كانت بتقول «تم الحفظ»
+   والصنف مش موجود على أي جهاز تاني ولا في اللوحة. */
+async function saveManagedProduct(){
   const code=document.getElementById("manageProductCode").value.trim();
   const name=document.getElementById("manageProductName").value.trim();
   const price=Math.max(0,parseFloat(document.getElementById("manageProductPrice").value)||0);
   const category=document.getElementById("manageProductCategory").value.trim()||"أصناف أخرى";
   if(!code||!name){alert("اكتب كود الصنف واسم الصنف.");return;}
-  const customIndex=CUSTOM_PRODUCTS.findIndex(p=>p.code===code);
-  const defaultProduct=PRODUCTS.find(p=>p.code===code);
-  if(customIndex>=0){
-    CUSTOM_PRODUCTS[customIndex]={code,name,price,category,image:managedProductImage||""};
-  }else if(defaultProduct){
-    PRODUCT_OVERRIDES[code]={...(PRODUCT_OVERRIDES[code]||{}),name,price,category,image:managedProductImage||""};
-  }else{
-    if(getProducts().some(p=>p.code===code)){alert("كود الصنف موجود بالفعل.");return;}
-    CUSTOM_PRODUCTS.push({code,name,price,category,image:managedProductImage||""});
-  }
-  saveProductCatalog(); populateProductPicker(); renderItems(); renderInvoice(); cancelProductManagement();
-  alert("تم حفظ بيانات الصنف والصورة بنجاح.");
+  if(!supabaseClient){alert("مفيش اتصال بقاعدة البيانات — الصنف مااتحفظش.");return;}
+  showAppLoading("جارٍ حفظ الصنف...");
+  try{
+    const found=await supabaseClient.from("products").select("id,code,name,price,image_url").eq("code",code).maybeSingle();
+    if(found.error) throw found.error;
+    let row=null;
+    if(found.data){
+      const up=await supabaseClient.from("products").update({name,price}).eq("id",found.data.id).select("id,code,name,price,image_url").single();
+      if(up.error) throw up.error; row=up.data;
+    }else{
+      const ins=await supabaseClient.from("products").insert({code,name,price}).select("id,code,name,price,image_url").single();
+      if(ins.error) throw ins.error; row=ins.data;
+    }
+    let imgNote="";
+    if(managedProductImage&&/^data:image\//.test(managedProductImage)){
+      try{
+        const blob=await (await fetch(managedProductImage)).blob();
+        const safe=String(code).replace(/[^A-Za-z0-9_-]/g,"_");
+        const path="central/"+safe+"-"+Date.now()+".jpg";
+        const upImg=await supabaseClient.storage.from("product-images").upload(path,blob,{upsert:true,contentType:"image/jpeg",cacheControl:"3600"});
+        if(upImg.error) throw upImg.error;
+        const pub=supabaseClient.storage.from("product-images").getPublicUrl(path);
+        const url=(pub&&pub.data&&pub.data.publicUrl)||"";
+        if(url){const u2=await supabaseClient.from("products").update({image_url:url}).eq("id",row.id);if(u2.error)throw u2.error;}
+      }catch(imgErr){
+        console.warn("product image upload:",imgErr);
+        imgNote=" — بس الصورة ما اترفعتش: "+(imgErr&&imgErr.message?imgErr.message:"خطأ");
+      }
+    }
+    await loadProductsFromSupabase();
+    populateProductPicker(); renderItems(); renderInvoice(); cancelProductManagement();
+    alert("اتحفظ الصنف في الكتالوج المركزي، وهيظهر على كل الأجهزة."+imgNote);
+  }catch(err){
+    console.error("saveManagedProduct:",err);
+    alert("تعذر حفظ الصنف: "+(err&&err.message?err.message:"خطأ غير معروف")+" — مفيش أي حاجة اتحفظت.");
+  }finally{hideAppLoading();}
 }
 function cancelProductManagement(){document.getElementById("productManageArea").style.display="none";managedProductImage="";}
 /* =========================================================
@@ -3086,22 +3123,47 @@ function removePrintSheet(){
     if(el&&el.parentNode) el.parentNode.removeChild(el);
   });
 }
+/* عرض الورقة بالبكسل = عرض منطقة الطباعة في A4 (192mm عند 96dpi).
+   كل حاوية التصوير لازم تكون بنفس العرض بالظبط. */
+var PRINT_SHEET_W=726;
+var PRINT_PAGE_H=1040;
 function mountPrintSheet(){
   removePrintSheet();
+  var holder=document.createElement("div");
+  holder.id="__printSheetHolder";
+  holder.setAttribute("dir","rtl");
+  /* الحاوية مخفية بصريًا لكن باقية في مسار الصفحة بمساحة حقيقية،
+     فقياس الصفوف في paginateInvoiceSheet بيشتغل، وhtml2canvas بياخد
+     المقاس من الخيارات اللي بنبعتها مش من مكان العنصر. */
+  holder.style.cssText="position:absolute;top:0;left:0;width:"+PRINT_SHEET_W+"px;background:#fff;opacity:0;pointer-events:none;z-index:-1;overflow:visible;";
+  var st=document.createElement("style");st.textContent=_invoicePrintCss();holder.appendChild(st);
   var wrap=document.createElement("div");
   wrap.id="__printSheet";
   wrap.setAttribute("dir","rtl");
-  /* مهم: الورقة لازم تكون في مسار الصفحة العادي (position:static).
-     html2canvas بيرسم أي عنصر absolute/fixed بارتفاع صفر، وده كان بيخلي ملف الـPDF فاضي تمامًا. */
-  wrap.style.cssText="position:static;width:794px;background:#fff;";
-  var st=document.createElement("style");st.textContent=_invoicePrintCss();wrap.appendChild(st);
-  var inner=document.createElement("div");inner.innerHTML=_invoiceSheetHtml();wrap.appendChild(inner);
-  var holder=document.createElement("div");
-  holder.id="__printSheetHolder";
-  holder.style.cssText="position:absolute;top:0;left:0;width:794px;height:0;overflow:hidden;z-index:-1";
+  /* العرض لازم يساوي عرض الورقة بالظبط: أي فرق بينهم في RTL بيزح الورقة لليمين
+     جوه الكانفس، والكانفس بياخد الجزء الشمال بس — وده كان بيقص عمود الأصناف
+     والإجمالي من ملف الـPDF. */
+  wrap.style.cssText="position:static;width:"+PRINT_SHEET_W+"px;margin:0;padding:0;background:#fff;direction:rtl;";
+  var src=document.createElement("div");
+  src.style.cssText="width:"+PRINT_SHEET_W+"px;margin:0;padding:0;";
+  src.innerHTML=_invoiceSheetHtml();
+  wrap.appendChild(src);
+  var pages=document.createElement("div");
+  pages.id="pages";
+  pages.style.cssText="width:"+PRINT_SHEET_W+"px;";
+  wrap.appendChild(pages);
   holder.appendChild(wrap);
   document.body.appendChild(holder);
+  var sheet=wrap.querySelector(".sheet");
+  if(sheet){sheet.style.width=PRINT_SHEET_W+"px";sheet.style.margin="0";}
   return wrap;
+}
+/* تقسيم الورقة لصفحات A4 جوه حاوية التصوير نفسها، وترجّع عناصر الصفحات */
+function buildPdfPages(){
+  try{ paginateInvoiceSheet(document); }catch(e){ console.warn("paginate:",e); }
+  var out=document.getElementById("pages");
+  if(!out) return [];
+  return [].slice.call(out.querySelectorAll(".page"));
 }
 function preparePrintInvoice(){
   var d=_invData();
@@ -3154,35 +3216,41 @@ async function exportPDF(){
     try{
       if(typeof html2pdf!=="function") throw new Error("مكتبة PDF غير متاحة");
       renderInvoice();
-      const source=mountPrintSheet();
-      if(!source) throw new Error("لم يتم تجهيز الفاتورة للطباعة");
+      mountPrintSheet();
       try{ await document.fonts.ready; }catch(e){}
-      try{ paginateInvoiceSheet(document); }catch(e){ console.warn("paginate:",e); }
+      const pages=buildPdfPages();
+      if(!pages.length) throw new Error("لم يتم تجهيز الفاتورة للطباعة");
 
       const filename=getInvoiceFileBaseName()+".pdf";
-      // تسريع التصدير على Android: دقة 1.2 بدل 2 وجودة JPEG أقل.
-      // هذا يقلل حجم الـCanvas ووقت تحويله إلى PDF بشكل كبير مع الحفاظ
-      // على وضوح الفاتورة على الهاتف وواتساب.
-      const opt={
-        margin:[7,7,7,7],
-        filename,
-        image:{type:"jpeg",quality:0.88},
+      /* بنصوّر كل صفحة لوحدها بمقاس الورقة بالظبط (726×1040) وبعدين نحطها
+         في A4 بعرض 194mm — من غير أي قص أو تمدد. */
+      const shotOpt={
+        margin:0,
         html2canvas:{
-          scale:1.35,
+          scale:2,
           useCORS:true,
           backgroundColor:"#ffffff",
           scrollX:0,
           scrollY:0,
-          windowWidth:source.scrollWidth,
+          x:0,
+          y:0,
+          width:PRINT_SHEET_W,
+          height:PRINT_PAGE_H,
+          windowWidth:PRINT_SHEET_W,
+          windowHeight:PRINT_PAGE_H,
           logging:false
-        },
-        jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},
-        pagebreak:{mode:["css","legacy"],avoid:["tr",".sum",".inv-notes",".ftr"]}
+        }
       };
-
-      // نسمح للواجهة بتحديث حالة زر التصدير قبل بدء المعالجة الثقيلة.
+      const pdf=await html2pdf().set({jsPDF:{unit:"mm",format:"a4",orientation:"portrait"}}).from(pages[0]).toPdf().get("pdf");
+      for(let k=pdf.getNumberOfPages();k>=1;k--)pdf.deletePage(k);
       await new Promise(resolve=>setTimeout(resolve,30));
-      const pdfBlob=await html2pdf().set(opt).from(source).outputPdf("blob");
+      for(let i=0;i<pages.length;i++){
+        const canvas=await html2pdf().set(shotOpt).from(pages[i]).toCanvas().get("canvas");
+        if(!canvas||!canvas.width) throw new Error("تعذر تصوير الصفحة "+(i+1));
+        pdf.addPage();
+        pdf.addImage(canvas.toDataURL("image/jpeg",0.92),"JPEG",8,8,194,194*PRINT_PAGE_H/PRINT_SHEET_W);
+      }
+      const pdfBlob=pdf.output("blob");
       const base64=await new Promise((resolve,reject)=>{
         const reader=new FileReader();
         reader.onload=()=>resolve(String(reader.result||"").split(",")[1]||"");
@@ -3588,7 +3656,7 @@ async function loadOrders(){
   if(!list) return;
   list.innerHTML='<div class="history-loading">جارٍ تحميل الطلبات...</div>';
   try{
-    const prepView=!!window.__roleIsPreparer;
+    const prepView=isPreparer();
     const r=await supabaseClient.from(prepView?"preparer_orders":"orders")
       .select(prepView?"id,order_number,notes,status,completed_at,invoice_id,created_at,updated_at,revision_id":"id,order_number,client_id,client_name,client_phone,notes,status,completed_at,invoice_id,created_at,updated_at,revision_id")
       .order("created_at",{ascending:false}).limit(200);
@@ -3597,7 +3665,7 @@ async function loadOrders(){
     const ids=orderRows.map(x=>x.id).filter(Boolean);
     let itemRows=[];
     if(ids.length){
-      const ir=await supabaseClient.from("order_items").select("id,order_id,product_id,code,name,quantity,notes,sort_order,prepared,action").in("order_id",ids).order("sort_order",{ascending:true});
+      const ir=await supabaseClient.from("order_items").select("id,order_id,product_id,code,name,quantity,notes,sort_order,prepared,action,shortage,prep_note,prepared_by,prepared_at").in("order_id",ids).order("sort_order",{ascending:true});
       if(ir.error) throw ir.error;
       itemRows=ir.data||[];
     }
@@ -3605,7 +3673,7 @@ async function loadOrders(){
     // Recovery: older preparation orders may exist without copied order_items.
     // Rebuild their item rows from the source invoice so the preparer sees the products.
     const missingOrders=orderRows.filter(o=>o.status==="preparing" && o.invoice_id && !itemRows.some(i=>i.order_id===o.id));
-    if(missingOrders.length){
+    if(!prepView && missingOrders.length){
       const invoiceIds=[...new Set(missingOrders.map(o=>o.invoice_id))];
       const source=await supabaseClient.from("invoice_items")
         .select("invoice_id,product_id,code,name,quantity,notes,sort_order")
@@ -3624,18 +3692,18 @@ async function loadOrders(){
       if(recovered.length){
         const saved=await supabaseClient.from("order_items").insert(recovered);
         if(saved.error) throw saved.error;
-        const refreshed=await supabaseClient.from("order_items").select("id,order_id,product_id,code,name,quantity,notes,sort_order,prepared,action").in("order_id",ids).order("sort_order",{ascending:true});
+        const refreshed=await supabaseClient.from("order_items").select("id,order_id,product_id,code,name,quantity,notes,sort_order,prepared,action,shortage,prep_note,prepared_by,prepared_at").in("order_id",ids).order("sort_order",{ascending:true});
         if(refreshed.error) throw refreshed.error;
         itemRows=refreshed.data||[];
       }
     }
     const revIds=[...new Set(orderRows.map(o=>o.revision_id).filter(Boolean))];
     let revRows=[];
-    if(revIds.length){
+    if(!prepView && revIds.length){
       const rr=await supabaseClient.from("invoice_revisions").select("id,revision_number,change_summary,status,created_at").in("id",revIds);
       if(!rr.error) revRows=rr.data||[];
     }
-    const actRows=await fetchActivityFor("order_id",ids);
+    const actRows=prepView?[]:await fetchActivityFor("order_id",ids);
     ordersCache=orderRows.map(o=>({...o,revision:revRows.find(r=>r.id===o.revision_id)||null,order_items:itemRows.filter(i=>i.order_id===o.id),activity:actRows.filter(a=>a.order_id===o.id)}));
     renderOrders();
   }catch(err){
@@ -3698,25 +3766,25 @@ function ackOrderRevision(orderId){
 
 function renderOrders(){
   const list=document.getElementById("ordersList");if(!list)return;
-  const isPreparer=document.body.classList.contains("preparer-mode");
+  const isPreparerView=isPreparer();
   const filter=document.getElementById("ordersFilter")?.value||"all";
   const dateFilter=document.getElementById("ordersDateFilter")?.value||"all";
   const total=ordersCache.length;
-  let rows=ordersCache.filter(o=>isPreparer ? (o.status==="preparing") : (filter==="all"||o.status===filter));
-  if(!isPreparer && dateFilter!=="all"){
+  let rows=ordersCache.filter(o=>isPreparerView ? (o.status==="preparing") : (filter==="all"||o.status===filter));
+  if(!isPreparerView && dateFilter!=="all"){
     rows=rows.filter(o=>{const n=daysAgoCount(o.created_at);return dateFilter==="today"?n===0:dateFilter==="7"?n<=6:dateFilter==="30"?n<=29:true;});
   }
   const countEl=document.getElementById("ordersCount");
   if(countEl){
-    if(isPreparer){countEl.textContent="";}
+    if(isPreparerView){countEl.textContent="";}
     else{
       const filterName=filter==="preparing"?"جاري التحضير":filter==="completed"?"تم التحضير":"كل الطلبات";
       const dateName=dateFilter==="today"?"النهاردة":dateFilter==="7"?"آخر ٧ أيام":dateFilter==="30"?"آخر ٣٠ يوم":"كل التواريخ";
       countEl.textContent="ظاهر "+rows.length+" من "+total+" طلب — "+filterName+" / "+dateName;
     }
   }
-  if(!rows.length){list.innerHTML='<div class="history-empty">'+(isPreparer?"لا توجد طلبات قيد التحضير حاليًا.":(total?"مفيش طلبات بالفلتر ده. جرّب «كل الطلبات» و«كل التواريخ».":"لا توجد طلبات محفوظة بعد."))+'</div>';return;}
-  const unackedCount=isPreparer?rows.filter(o=>isUnackedRevision(o)).length:0;
+  if(!rows.length){list.innerHTML='<div class="history-empty">'+(isPreparerView?"لا توجد طلبات قيد التحضير حاليًا.":(total?"مفيش طلبات بالفلتر ده. جرّب «كل الطلبات» و«كل التواريخ».":"لا توجد طلبات محفوظة بعد."+emptyAccountNote()))+'</div>';return;}
+  const unackedCount=isPreparerView?rows.filter(o=>isUnackedRevision(o)).length:0;
   const groups=new Map();
   rows.forEach(o=>{const k=dayGroupLabel(o.created_at);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);});
   const rowsHtml=[...groups.entries()].map(([label,items])=>'<div class="orders-day-head"><span>'+escapeHtml(label)+'</span><span>'+items.length+' طلب</span></div>'+items.map(o=>{
@@ -3732,7 +3800,7 @@ function renderOrders(){
       const checked=!!i.prepared;
       const noteValue=escapeHtml(i.notes||"");
       const sameName=String(i.name||"").trim()===String(i.code||"").trim();
-      if(isPreparer && i.action==="note"){
+      if(isPreparerView && i.action==="note"){
         return '<div class="order-item-line revision-note-item">'+
           '<div style="grid-column:1/-1;font-weight:800;color:#8a5a00">🔄 تعديل على الصنف</div>'+
           imageHtml+
@@ -3740,7 +3808,7 @@ function renderOrders(){
           '<div class="prep-note-readonly">📝 '+noteValue+'</div>'+
           '</div>';
       }
-      if(isPreparer){
+      if(isPreparerView){
         const short=!!i.shortage;
         const prepNote=escapeHtml(i.prep_note||"");
         return '<div class="order-item-line '+(checked?"prepared":"")+(short?" shortage":"")+'">'+
@@ -3769,7 +3837,7 @@ function renderOrders(){
         '</div>';
     }).join("");
     const status=ORDER_STATUS_LABELS[o.status]||o.status;
-    const unacked=isPreparer&&isUnackedRevision(o);
+    const unacked=isPreparerView&&isUnackedRevision(o);
     const removedItem=sorted.some(i=>i.action==="note"&&/اتشال|سحب/.test(String(i.notes||"")))||/حذف/.test(String(o.revision?.change_summary||""));
     const revBanner=unacked
       ? '<div class="order-revision-banner">'+
@@ -3779,9 +3847,9 @@ function renderOrders(){
           '<button type="button" class="order-revision-ack" onclick="ackOrderRevision(&quot;'+o.id+'&quot;)">✓ تم الاطلاع على التعديل</button>'+
         '</div>'
       : '';
-    const revSent=(!isPreparer&&o.revision&&o.revision.id)?'<div class="order-revision-sent">🔄 تعديل رقم '+escapeHtml(String(o.revision.revision_number||""))+' اتبعت للمحضر</div>':'';
+    const revSent=(!isPreparerView&&o.revision&&o.revision.id)?'<div class="order-revision-sent">🔄 تعديل رقم '+escapeHtml(String(o.revision.revision_number||""))+' اتبعت للمحضر</div>':'';
     let actions="";
-    if(isPreparer){
+    if(isPreparerView){
       actions='<div class="prep-all-status '+(allPrepared?"ready":"")+'">'+(allPrepared?"✓ كل الأصناف تم إخراجها — جاهز لإنهاء التحضير":"علّم ✓ أمام كل صنف بعد إخراجه")+'</div>'+
         '<button type="button" class="order-action-complete" '+(allPrepared?"":"disabled ")+'onclick="completeOrder(&quot;'+o.id+'&quot;)">✓ تم التحضير</button>';
     }else{
@@ -3789,7 +3857,7 @@ function renderOrders(){
         '<button type="button" class="order-action-delete" onclick="deleteOrder(&quot;'+o.id+'&quot;)">حذف</button>';
     }
     const actHtml=activityHtmlFor(o.activity,"🕘 سجل النشاط");
-    return '<div class="order-row" data-order-id="'+escapeHtml(o.id)+'"><div class="order-row-main"><div><div class="order-number">فاتورة '+escapeHtml(o.order_number)+'</div>'+(isPreparer?"":'<div class="order-client">العميل: '+escapeHtml(o.client_name||"بدون اسم")+'</div>')+'<div class="order-meta">'+(isPreparer?"":(o.client_phone?"رقم العميل: "+escapeHtml(o.client_phone)+" — ":""))+"الحالة: "+escapeHtml(status)+'</div><div class="order-meta order-meta-date">'+escapeHtml(formatOrderDate(o.created_at))+'</div></div><span class="order-status '+orderStatusClass(o.status)+'">'+escapeHtml(status)+'</span></div>'+revBanner+'<div class="order-items-preview">'+itemsHtml+'</div>'+revSent+actHtml+'<div class="order-actions">'+actions+'</div></div>';
+    return '<div class="order-row" data-order-id="'+escapeHtml(o.id)+'"><div class="order-row-main"><div><div class="order-number">فاتورة '+escapeHtml(o.order_number)+'</div>'+(isPreparerView?"":'<div class="order-client">العميل: '+escapeHtml(o.client_name||"بدون اسم")+'</div>')+'<div class="order-meta">'+(isPreparerView?"":(o.client_phone?"رقم العميل: "+escapeHtml(o.client_phone)+" — ":""))+"الحالة: "+escapeHtml(status)+'</div><div class="order-meta order-meta-date">'+escapeHtml(formatOrderDate(o.created_at))+'</div></div><span class="order-status '+orderStatusClass(o.status)+'">'+escapeHtml(status)+'</span></div>'+revBanner+'<div class="order-items-preview">'+itemsHtml+'</div>'+revSent+actHtml+'<div class="order-actions">'+actions+'</div></div>';
   }).join("")).join("");
   list.innerHTML=(unackedCount?'<div class="prep-rev-summary">⚠️ فيه تعديل على '+unackedCount+' فاتورة — راجعها تحت قبل ما تخلّص التحضير</div>':'')+rowsHtml;
 }
@@ -3802,7 +3870,7 @@ async function setOrderStatus(id,status){
     }
     const q=await supabaseClient.from("orders").update({status:status,completed_at:status==="completed"?new Date().toISOString():null}).eq("id",id);
     if(q.error)throw q.error;
-    if(status==="completed"){const order=ordersCache.find(o=>o.id===id);if(order&&order.revision)prepAckSet(id,order.revision.id);logActivity({action:"order_completed",order_id:id,order_number:order?order.order_number:null,invoice_id:order?order.invoice_id:null});if(order)await sendOrderPushNotification(id,"completed",order.order_number);if(order?.revision_id){const rq=await supabaseClient.from("invoice_revisions").update({status:"completed"}).eq("id",order.revision_id);if(rq.error)throw rq.error;}}
+    if(status==="completed"){const order=ordersCache.find(o=>o.id===id);if(order&&order.revision)prepAckSet(id,order.revision.id);logActivity({action:"order_completed",order_id:id,order_number:order?order.order_number:null,invoice_id:order?order.invoice_id:null});if(order)await sendOrderPushNotification(id,"completed",order.order_number);if(order?.revision_id){try{const rq=await supabaseClient.from("invoice_revisions").update({status:"completed"}).eq("id",order.revision_id);if(rq.error)console.warn("revision complete:",rq.error.message||rq.error);}catch(revErr){console.warn("revision complete:",revErr);}}}
     await loadOrders();
     refreshHistoryIfOpen();
     return true;
@@ -3853,6 +3921,18 @@ async function deleteOrder(id){
 
 function setupOrdersRealtime(){
   if(ordersRealtimeChannel || !supabaseClient) return;
+  if(window.__roleIsPreparer){
+    // المحضّر مالوش select على orders/invoice_revisions، فالقناة اللحظية بتفشل.
+    // بدالها: تحديث دوري كل 60 ثانية لما شاشة التحضير تكون ظاهرة.
+    if(window.__prepPollTimer) clearInterval(window.__prepPollTimer);
+    window.__prepPollTimer=setInterval(function(){
+      try{
+        if(document.hidden) return;
+        if(document.body.classList.contains("preparer-mode")) loadOrders();
+      }catch(e){}
+    },60000);
+    return;
+  }
   ordersRealtimeChannel=supabaseClient.channel("orders-live")
     .on("postgres_changes",{event:"*",schema:"public",table:"orders"},async()=>{await loadOrders();refreshHistoryIfOpen();})
     .on("postgres_changes",{event:"*",schema:"public",table:"invoice_revisions"},async()=>{refreshHistoryIfOpen();})
@@ -3908,6 +3988,11 @@ function hideRoleGate(){
 }
 function chooseRole(role){
   if(role!=="manager"&&role!=="preparer")return;
+  /* الدور جاي من الحساب؛ مش مسموح تغييره من الجهاز وهو داخل بحساب. */
+  if(window.__appRole&&role!==window.__appRole){
+    appAlert("الوضع محدد من الحساب اللي داخل بيه ("+(window.__appRole==="preparer"?"محضر":"مدير")+") — مينفعش يتغير من الجهاز.","err");
+    return;
+  }
   var nameEl=document.getElementById("roleNameInput");
   if(nameEl)setActorName(nameEl.value);
   try{localStorage.setItem(ROLE_KEY,role);}catch(e){}
@@ -4021,7 +4106,7 @@ async function loadBin(){
 function renderBin(){
   var list=document.getElementById("binList");if(!list)return;
   var rows=window.__binRows||[];
-  if(!rows.length){list.innerHTML='<div class="bin-empty">مفيش حاجة محذوفة. أي حذف هيروح هنا ويتسترجع من نفس الشاشة.</div>';return;}
+  if(!rows.length){list.innerHTML='<div class="bin-empty">مفيش حاجة محذوفة. أي حذف هيروح هنا ويتسترجع من نفس الشاشة.'+emptyAccountNote()+'</div>';return;}
   list.innerHTML=rows.map(function(b){
     var kind=b.kind==="invoice"?"فاتورة":(b.kind==="product"?"صنف":"سجل تحضير");
     var days=daysAgoCount(b.created_at);
@@ -4325,11 +4410,16 @@ async function init(){
   renderBackupStatus();
   setupOrdersRealtime();
 
-  if(isPreparerMode()||window.__roleIsPreparer) enterPreparerMode();
+  if(isPreparerMode()||window.__appRole==="preparer"||window.__roleIsPreparer) enterPreparerMode();
   try{
-    if(isPreparerMode()&&!getAppRole()){try{localStorage.setItem(ROLE_KEY,"preparer");}catch(e){}}
-    if(getAppRole()==="preparer"){document.body.classList.add("preparer-mode");enterPreparerMode();}
-    if(!getAppRole()) showRoleGate();
+    /* الدور النهائي على الجهاز = دور الحساب لو داخل، وإلا وضع اللينك، وإلا المحفوظ. */
+    var finalRole=isPreparer()?"preparer":"manager";
+    try{localStorage.setItem(ROLE_KEY,finalRole);}catch(e){}
+    document.body.classList.toggle("preparer-mode",finalRole==="preparer");
+    if(finalRole==="preparer") enterPreparerMode();
+    var sw=document.querySelector(".role-switch");
+    if(sw&&window.__appRole) sw.style.display="none";
+    if(!window.__appRole&&!isPreparerMode()&&!getAppRole()) showRoleGate();
   }catch(e){console.warn("roleGate:",e);}
   loadClientSuggestions();
   const savedNativeRole=getNativeAppRole();
@@ -4388,16 +4478,47 @@ function authStartApp(){
   Promise.resolve().then(async function(){
     try{
       var u=await authClient().auth.getUser();
-      var uid=(u&&u.data&&u.data.user)?u.data.user.id:"";
+      var usr=(u&&u.data&&u.data.user)||null;
+      var uid=usr?usr.id:"";
+      window.__authEmail=usr?(usr.email||""):"";
       if(uid){
         var rr=await authClient().from("app_roles").select("role").eq("user_id",uid).maybeSingle();
         var role=(rr&&rr.data&&rr.data.role)||"";
+        window.__appRole=role;
         window.__roleIsPreparer=(role==="preparer");
         document.body.classList.toggle("role-preparer",window.__roleIsPreparer);
       }
     }catch(e){window.__roleIsPreparer=false;}
+    authWhoRender();
     return init();
   }).catch(function(e){console.error("init:",e);});
+}
+/* الحساب والدور ظاهرين دايمًا — الفراغ بعد كده يبقى له معنى */
+function authRoleText(role){
+  return role==="preparer"?"محضر":(role==="manager"?"مدير":"غير محدد");
+}
+function authWhoRender(){
+  var el=document.getElementById("authWho");
+  if(!el)return;
+  var email=window.__authEmail||"";
+  var role=window.__appRole||"";
+  el.textContent="الحساب: "+(email||"غير معروف")+" — "+authRoleText(role);
+  el.className="auth-who show"+(role?"":" warn");
+}
+/* ملاحظة تظهر جوه أي قائمة فاضية: الحساب والدور، وسبب الفراغ المحتمل */
+function emptyAccountNote(){
+  var email=window.__authEmail||"";
+  var role=window.__appRole||"";
+  var line='<div class="empty-account">الحساب: '+escapeHtml(email||"غير معروف")+' — الدور: '+escapeHtml(authRoleText(role));
+  if(!role){
+    line+='<br>الحساب ده مفيهوش دور متسجل في app_roles، وده بيمنع قراءة البيانات من قاعدة البيانات. اطلب من المدير يضيف الدور للحساب.';
+  }else if(role==="preparer"){
+    line+='<br>حساب المحضر مش مسموح له يقرأ الفواتير — دي طبيعة دوره.';
+  }else{
+    line+='<br>لو متأكد إن فيه بيانات، اخرج وادخل تاني عشان الجلسة تتجدد.';
+  }
+  line+='</div>';
+  return line;
 }
 function authErrorText(err){
   var m=String((err&&(err.message||err.error_description))||err||"");
@@ -4500,6 +4621,16 @@ async function authBoot(){
     var r=await cli.auth.getSession();
     session=(r&&r.data)?r.data.session:null;
   }catch(e){console.warn("getSession:",e);}
+  /* جلسة موجودة على الجهاز بس مش صالحة = كل قراءة ترجع فاضية في صمت.
+     فبنتأكد من السيرفر، ولو مش صالحة بنخرج ونطلب دخول تاني. */
+  if(session){
+    var okUser=false;
+    try{var uu=await cli.auth.getUser();okUser=!!(uu&&uu.data&&uu.data.user);}catch(e){okUser=false;}
+    if(!okUser){
+      try{await cli.auth.signOut();}catch(e){}
+      session=null;
+    }
+  }
   if(AUTH_STATE.recovery||(linkType&&session)){authGateOpen(true);authView("set");return;}
   if(session){authStartApp();return;}
   authGateOpen(true);authView("login");
@@ -4549,6 +4680,7 @@ document.addEventListener("DOMContentLoaded", authBoot);
   </div>
 </div>
 <button id="authLogout" type="button" onclick="authLogout()">تسجيل الخروج</button>
+<div id="authWho" class="auth-who"></div>
 
 <div id="roleGate" aria-hidden="true">
   <div class="role-card">

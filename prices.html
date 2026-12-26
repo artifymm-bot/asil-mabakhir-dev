@@ -131,10 +131,10 @@ function render(){
  <div><input id="n-${p.id}" value="${esc(p.name)}"></div>
  <div><input id="p-${p.id}" class="price" type="number" min="0" step="0.01" value="${Number(p.price??0)}"></div>
  <div class="row-actions">
-   <button class="save" onclick="saveProduct(${p.id})">حفظ</button>
-   <label class="file-label">📷 رفع صورة<input type="file" accept="image/*" onchange="uploadProductImage(${p.id}, this.files[0])"></label>
-   ${p.image_url ? '<button class="delete" onclick="removeProductImage('+p.id+')">إزالة الصورة</button>' : ''}
-   <button class="delete" onclick="deleteProduct(${p.id})">حذف</button>
+   <button class="save" onclick="saveProduct('${p.id}')">حفظ</button>
+   <label class="file-label">📷 رفع صورة<input type="file" accept="image/*" onchange="uploadProductImage('${p.id}', this.files[0])"></label>
+   ${p.image_url ? '<button class="delete" onclick="removeProductImage(\''+p.id+'\')">إزالة الصورة</button>' : ''}
+   <button class="delete" onclick="deleteProduct('${p.id}')">حذف</button>
    <span class="msg" id="m-${p.id}"></span>
    <span class="image-msg" id="im-${p.id}"></span>
  </div>
@@ -218,9 +218,9 @@ async function saveProduct(id){
  if(btn)btn.disabled=true;
  const name=document.getElementById("n-"+id).value.trim(),price=Number(document.getElementById("p-"+id).value),msg=document.getElementById("m-"+id);
  if(!name||!Number.isFinite(price)||price<0){if(msg)msg.textContent="بيانات غير صحيحة";saving.delete("u"+id);if(btn)btn.disabled=false;return}
- const {data,error}=await sb.from("products").update({name,price}).eq("id",id).select("id,code,name,price,updated_at").single();
+ const {data,error}=await sb.from("products").update({name,price}).eq("id",id).select("id,code,name,price,image_url,updated_at").single();
  if(error){if(msg)msg.textContent="فشل";alert("لم يتم الحفظ: "+error.message)}
- else{const i=products.findIndex(p=>p.id===id);if(i>=0)products[i]=data;if(msg){msg.textContent="تم الحفظ";setTimeout(()=>msg.textContent="",1400)}setStatus("تم تحديث الصنف");}
+ else{const i=products.findIndex(p=>p.id===id);if(i>=0)products[i]={...products[i],...data};if(msg){msg.textContent="تم الحفظ";setTimeout(()=>msg.textContent="",1400)}setStatus("تم تحديث الصنف");}
  saving.delete("u"+id);if(btn)btn.disabled=false;
 }
 
@@ -242,9 +242,13 @@ async function deleteProduct(id){
  if(!confirm('هل أنت متأكد من حذف الصنف "'+p.code+' — '+p.name+'"?\n\nالحذف مركزي وسيختفي من التطبيق بعد المزامنة.'))return;
  if(saving.has("d"+id))return;saving.add("d"+id);
  const row=document.getElementById("r-"+id),btn=row?.querySelector(".delete");if(btn)btn.disabled=true;
+ /* الحذف لازم يسيب نسخة في «المحذوفات» الأول، وإلا الصنف بيضيع نهائي
+    ومش بيظهر في شاشة المحذوفات ولا في التطبيق كصنف محذوف. */
+ const bin=await sb.from("deleted_bin").insert({kind:"product",ref_id:null,label:"صنف "+p.code+" — "+p.name,deleted_by:"شاشة الأسعار",payload:{product:p}});
+ if(bin.error){alert("لم يتم الحذف: تعذر تسجيل الصنف في المحذوفات ("+(bin.error.message||bin.error)+")");if(btn)btn.disabled=false;saving.delete("d"+id);return}
  const {error}=await sb.from("products").delete().eq("id",id);
  if(error){alert("لم يتم الحذف: "+error.message);if(btn)btn.disabled=false}
- else{products=products.filter(x=>x.id!==id);render();setStatus("تم حذف الصنف");}
+ else{products=products.filter(x=>x.id!==id);render();setStatus("تم حذف الصنف — موجود في المحذوفات");}
  saving.delete("d"+id);
 }
 
