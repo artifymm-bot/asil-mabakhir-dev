@@ -574,7 +574,7 @@ async function saveProduct(id){
     var image_url=null;
     if(file){ msg.textContent="جارٍ رفع الصورة..."; image_url=await uploadImage(code,file); }
     if(id){
-      var upd={name:name,price:price,updated_at:new Date().toISOString()};
+      var upd={name:name,price:price};
       if(image_url) upd.image_url=image_url;
       var r=await sb.from("products").update(upd).eq("id",id);
       if(r.error) throw r.error;
