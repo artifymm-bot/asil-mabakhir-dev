@@ -4354,10 +4354,10 @@ function authStartApp(){
 }
 function authErrorText(err){
   var m=String((err&&(err.message||err.error_description))||err||"");
-  if(/invalid login credentials/i.test(m))return "البريد أو كلمة المرور غير صحيحة.";
+  if(/invalid login credentials/i.test(m))return "كلمة المرور غير صحيحة.";
   if(/email not confirmed/i.test(m))return "الإيميل لسه متأكدش. افتح لينك التفعيل اللي في بريدك.";
   if(/rate limit|too many|only request this after/i.test(m))return "محاولات كثيرة. استنى شوية وجرب تاني.";
-  if(/user not found/i.test(m))return "مفيش حساب بالبريد ده.";
+  if(/user not found/i.test(m))return "كلمة المرور غير صحيحة.";
   if(/password should be|weak password|at least/i.test(m))return "كلمة المرور ضعيفة. خليها 6 حروف على الأقل.";
   if(/fetch|network|failed to fetch|timeout/i.test(m))return "مفيش اتصال بالسيرفر. راجع الإنترنت وجرب تاني.";
   return m?("تعذر إتمام العملية: "+m):"تعذر إتمام العملية.";
@@ -4367,10 +4367,10 @@ async function authLogin(ev){
   var cli=authClient();
   if(!cli){authMsg("authLoginMsg","تعذر تحميل الاتصال بالسيرفر. راجع الإنترنت وأعد تحميل الصفحة.","err");return false;}
   var emailEl=authQ("authEmail"),passEl=authQ("authPass"),btn=authQ("authLoginBtn");
-  var uname=(emailEl&&emailEl.value||"").trim(),pass=(passEl&&passEl.value)||"";
-  var email=authEmailForUsername(uname);
-  if(!uname||!pass){authMsg("authLoginMsg","اكتب اسم المستخدم وكلمة المرور.","err");return false;}
-  if(!email){authMsg("authLoginMsg","اسم المستخدم غير معروف. اكتب «مدير» أو «محضر».","err");return false;}
+  var pass=(passEl&&passEl.value)||"";
+  var email=(AUTH_ACCOUNTS[AUTH_STATE.role]||{}).email||"";
+  if(!pass){authMsg("authLoginMsg","اكتب كلمة المرور.","err");if(passEl)passEl.focus();return false;}
+  if(!email){authMsg("authLoginMsg","اختر «مدير» أو «محضر».","err");return false;}
   if(btn)btn.disabled=true;
   authMsg("authLoginMsg","جارٍ الدخول...","");
   try{
@@ -4389,9 +4389,8 @@ async function authLogin(ev){
 async function authForgot(){
   var cli=authClient();
   if(!cli){authMsg("authLoginMsg","تعذر تحميل الاتصال بالسيرفر.","err");return;}
-  var emailEl=authQ("authEmail");
-  var email=authEmailForUsername(emailEl&&emailEl.value)||(AUTH_ACCOUNTS[AUTH_STATE.role]||{}).email||"";
-  if(!email){authMsg("authLoginMsg","اكتب اسم المستخدم الأول (مدير أو محضر)، وبعدين اضغط «نسيت الباسورد».","err");if(emailEl)emailEl.focus();return;}
+  var email=(AUTH_ACCOUNTS[AUTH_STATE.role]||{}).email||"";
+  if(!email){authMsg("authLoginMsg","اختر «مدير» أو «محضر» الأول.","err");return;}
   authMsg("authLoginMsg","جارٍ الإرسال...","");
   try{
     var redirectTo=location.origin+location.pathname;
@@ -4484,7 +4483,6 @@ document.addEventListener("DOMContentLoaded", authBoot);
         <button type="button" id="authRolePreparer" class="auth-role" onclick="authPickRole('preparer')">محضر</button>
       </div>
       <form id="authLoginForm" onsubmit="return authLogin(event)">
-        <div class="auth-field"><label for="authEmail">اسم المستخدم</label><input id="authEmail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
         <div class="auth-field"><label for="authPass">كلمة المرور</label><input id="authPass" type="password" autocomplete="current-password" required></div>
         <button id="authLoginBtn" class="auth-btn" type="submit">دخول</button>
       </form>
