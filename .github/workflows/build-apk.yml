@@ -81,7 +81,24 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+
+      - name: Report Gradle failure details
+        if: failure()
+        run: |
+          {
+            echo "### Gradle failure"
+            echo '```'
+            grep -nE "FAILURE:|What went wrong|Execution failed|Caused by:|error:|Could not resolve|Could not find|SDK|license" /tmp/gradle.log | head -40
+            echo '```'
+            echo "### Tail"
+            echo '```'
+            tail -40 /tmp/gradle.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          tail -60 /tmp/gradle.log
 
       - name: Verify APK output
         run: |
