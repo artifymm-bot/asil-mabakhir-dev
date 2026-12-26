@@ -22,7 +22,7 @@
 .image-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
 .file-label{display:inline-flex;align-items:center;justify-content:center;background:#edf0f5;color:var(--navy);border:1px solid #d9dee8;border-radius:8px;padding:7px 9px;font:inherit;font-weight:800;cursor:pointer}
 .file-label input{display:none}
-.image-msg{font-size:10px;color:var(--ok);font-weight:700;display:block;width:100%}.row.headrow{font-weight:800;color:var(--navy);padding-top:0}.code{font-weight:800;color:var(--navy)}.price{font-weight:800}.row-actions{display:flex;gap:5px;align-items:center}.save{background:var(--orange);color:#fff;border:0;border-radius:8px;padding:8px 10px;font:inherit;font-weight:800;cursor:pointer}.delete{background:#fff;border:1px solid #e8c5bc;color:var(--danger);border-radius:8px;padding:7px 9px;font:inherit;font-weight:800;cursor:pointer}.save:disabled,.delete:disabled{opacity:.45;cursor:not-allowed}.msg{font-size:11px;color:var(--ok);font-weight:700}.empty{text-align:center;padding:25px;color:var(--muted)}.hint{font-size:12px;color:var(--muted);margin-top:8px}.danger-note{color:var(--danger);font-weight:700}
+.image-msg{font-size:10px;color:var(--ok);font-weight:700;display:block;width:100%}.row.headrow{font-weight:800;color:var(--navy);padding-top:0}.code{font-weight:800;color:var(--navy)}.frozen-tag{display:inline-block;margin-top:3px;background:#1c2b4a;color:#fff;border-radius:999px;padding:2px 8px;font-size:10px;font-weight:800}.price{font-weight:800}.row-actions{display:flex;gap:5px;align-items:center}.save{background:var(--orange);color:#fff;border:0;border-radius:8px;padding:8px 10px;font:inherit;font-weight:800;cursor:pointer}.delete{background:#fff;border:1px solid #e8c5bc;color:var(--danger);border-radius:8px;padding:7px 9px;font:inherit;font-weight:800;cursor:pointer}.save:disabled,.delete:disabled{opacity:.45;cursor:not-allowed}.msg{font-size:11px;color:var(--ok);font-weight:700}.empty{text-align:center;padding:25px;color:var(--muted)}.hint{font-size:12px;color:var(--muted);margin-top:8px}.danger-note{color:var(--danger);font-weight:700}
 @media(max-width:700px){.toolbar{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr 1fr}.form-grid .wide{grid-column:1/-1}.actions{justify-content:stretch}.actions .btn{flex:1}.head h1{font-size:20px}}
 /* ===== بوابة الدخول ===== */
 #authGate{position:fixed;inset:0;z-index:30000;background:#f6f4ef;display:none;align-items:center;justify-content:center;padding:22px;overflow:auto;-webkit-overflow-scrolling:touch}
@@ -117,7 +117,7 @@ function setStatus(t,ok=true){const s=document.getElementById("status");s.textCo
 
 async function load(){
  setStatus("جاري التحميل...",true);
- const {data,error}=await sb.from("products").select("id,code,name,price,image_url,updated_at").order("code");
+ const {data,error}=await sb.from("products").select("id,code,name,price,image_url,updated_at,frozen").order("code");
  if(error){setStatus("خطأ في التحميل",false);document.getElementById("list").innerHTML='<div class="empty">تعذر تحميل الأصناف.<br>'+esc(error.message)+'</div>';console.error(error);return}
  products=data||[];setStatus(products.length+" صنف — متصل");render();
 }
@@ -126,7 +126,7 @@ function render(){
  const q=document.getElementById("search").value.trim().toLowerCase();
  const list=products.filter(p=>(p.code+" "+p.name).toLowerCase().includes(q));
  document.getElementById("list").innerHTML=list.length?list.map(p=>`<div class="row" id="r-${p.id}">
- <div class="code">${esc(p.code)}</div>
+ <div class="code">${esc(p.code)}${p.frozen?'<div class="frozen-tag">🧊 مجمّد</div>':''}</div>
  <div>${p.image_url ? '<img class="thumb" src="'+esc(p.image_url)+'?v='+Date.now()+'" alt="">' : '<div class="no-thumb">📦</div>'}</div>
  <div><input id="n-${p.id}" value="${esc(p.name)}"></div>
  <div><input id="p-${p.id}" class="price" type="number" min="0" step="0.01" value="${Number(p.price??0)}"></div>
@@ -134,6 +134,7 @@ function render(){
    <button class="save" onclick="saveProduct('${p.id}')">حفظ</button>
    <label class="file-label">📷 رفع صورة<input type="file" accept="image/*" onchange="uploadProductImage('${p.id}', this.files[0])"></label>
    ${p.image_url ? '<button class="delete" onclick="removeProductImage(\''+p.id+'\')">إزالة الصورة</button>' : ''}
+   <button class="delete" onclick="toggleFreeze('${p.id}', ${!p.frozen})">${p.frozen?'↩ إرجاع':'🧊 تجميد'}</button>
    <button class="delete" onclick="deleteProduct('${p.id}')">حذف</button>
    <span class="msg" id="m-${p.id}"></span>
    <span class="image-msg" id="im-${p.id}"></span>
@@ -235,6 +236,18 @@ async function addProduct(){
  document.getElementById("newCode").value="";document.getElementById("newName").value="";document.getElementById("newPrice").value="";
  toggleAdd(false);setStatus("تمت إضافة الصنف");
  btn.disabled=false;
+}
+
+/* التجميد: الصنف بيفضل موجود في قاعدة البيانات بس مش بيظهر في كتالوج التطبيق.
+   الحذف حاجة تانية: بيروح المحذوفات. */
+async function toggleFreeze(id, frozen){
+  const p=products.find(x=>x.id===id);
+  if(!p) return;
+  const {error}=await sb.from("products").update({frozen:!!frozen,frozen_at:frozen?new Date().toISOString():null,frozen_by:frozen?"شاشة الأسعار":null}).eq("id",id);
+  if(error){ alert("تعذر التجميد: "+error.message); return; }
+  p.frozen=!!frozen;
+  render();
+  setStatus(frozen?"اتجمّد الصنف — مش هيظهر في التطبيق":"رجع الصنف يظهر في التطبيق");
 }
 
 async function deleteProduct(id){

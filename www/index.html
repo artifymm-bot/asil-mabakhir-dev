@@ -420,7 +420,11 @@
   .product-choice .pc-noimg{width:100%;aspect-ratio:1/1;border-radius:9px;background:#f3efe4;display:flex;align-items:center;justify-content:center;color:var(--muted-2);font-size:30px}
   .product-choice .pc-code{display:inline-block;margin-top:7px;background:var(--navy);color:#fff;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800}
   .product-choice .pc-name{display:block;font-size:12.5px;font-weight:800;color:var(--ink);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .product-choice .pc-price{display:block;font-size:11.5px;color:var(--orange);font-weight:800;margin-top:2px}
+  .product-choice .product-category-bar{display:none;gap:7px;flex-wrap:wrap;margin:2px 0 10px}
+.pcat-chip{border:1px solid #e6ddca;background:#fff;color:#1c2b4a;border-radius:999px;padding:7px 13px;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer}
+.pcat-chip.active{background:#1c2b4a;border-color:#1c2b4a;color:#fff}
+.pcat-count{display:inline-block;background:#c9822f;color:#fff;border-radius:999px;padding:0 6px;font-size:10.5px;margin-inline-start:4px}
+.pc-price{display:block;font-size:11.5px;color:var(--orange);font-weight:800;margin-top:2px}
   .product-choice .pc-check{position:absolute;top:8px;left:8px;width:24px;height:24px;border-radius:50%;background:var(--orange);color:#fff;display:none;align-items:center;justify-content:center;font-weight:900}
   .product-choice.selected .pc-check{display:flex}
   .manage-image-box{display:flex;align-items:center;gap:12px;padding:10px;border:1px dashed var(--border);border-radius:10px;background:#faf8f3}
@@ -1111,6 +1115,7 @@ body.preparer-mode .prep-role-switch{display:inline-block}
       <div class="field">
         <label>اختيار المنتجات — اضغط على صورة المنتج لإضافته</label>
         <select id="multiProductPicker" class="product-picker-select" multiple></select>
+        <div id="productCategoryBar" class="product-category-bar"></div>
         <div id="productPickerGrid" class="product-picker-grid"></div>
         <div class="product-picker-help">حدد منتجًا أو أكثر بالضغط على الصور، ثم اضغط «إضافة المحدد». السعر والكود ينتقلان تلقائيًا ويمكن تعديلهما بعد الإضافة.</div>
       </div>
@@ -1566,11 +1571,37 @@ async function sendPendingRevisionToPreparation(invoiceId){
   }finally{hideAppLoading();}
 }
 async function saveCurrentInvoiceToSupabase(){
-  const validItems=items.filter(i=>i.code);if(!validItems.length)return null;const payload=getInvoicePayload();let invoice,previousSnapshot=null;
-  if(currentInvoiceId){const old=await supabaseClient.from("invoices").select("*").eq("id",currentInvoiceId).single();if(old.error)throw old.error;const oi=await supabaseClient.from("invoice_items").select("code,name,quantity,price,notes,sort_order").eq("invoice_id",currentInvoiceId).order("sort_order",{ascending:true});if(oi.error)throw oi.error;previousSnapshot=await buildInvoiceSnapshot(currentInvoiceId,old.data,oi.data||[]);const r=await supabaseClient.from("invoices").update(payload).eq("id",currentInvoiceId).select().single();if(r.error)throw r.error;invoice=r.data;}else{const r=await supabaseClient.from("invoices").insert(payload).select().single();if(r.error)throw r.error;invoice=r.data;currentInvoiceId=invoice.id;}
+  const validItems=items.filter(i=>i.code);if(!validItems.length)return null;
+  const payload=getInvoicePayload();let invoice,previousSnapshot=null,oldItemRows=null,createdNow=false;
+  if(currentInvoiceId){
+    const old=await supabaseClient.from("invoices").select("*").eq("id",currentInvoiceId).single();if(old.error)throw old.error;
+    const oi=await supabaseClient.from("invoice_items").select("id,invoice_id,product_id,code,name,quantity,price,line_total,notes,sort_order").eq("invoice_id",currentInvoiceId).order("sort_order",{ascending:true});if(oi.error)throw oi.error;
+    oldItemRows=oi.data||[];
+    previousSnapshot=await buildInvoiceSnapshot(currentInvoiceId,old.data,oldItemRows);
+    const r=await supabaseClient.from("invoices").update(payload).eq("id",currentInvoiceId).select().single();if(r.error)throw r.error;invoice=r.data;
+  }else{
+    const r=await supabaseClient.from("invoices").insert(payload).select().single();if(r.error)throw r.error;invoice=r.data;currentInvoiceId=invoice.id;createdNow=true;
+  }
+  /* product_id بيتحفظ من الكتالوج بدل null — عشان صور الأصناف وربطها تفضل موجودة */
+  const rows=validItems.map((item,index)=>{
+    const prod=getProductsAll().find(x=>x.code===item.code);
+    return {invoice_id:invoice.id,product_id:prod?.id||null,code:item.code||"",name:item.name||"",quantity:Number(item.qty)||0,price:Number(item.price)||0,line_total:calculateItemTotal(item),notes:item.notes||"",sort_order:index};
+  });
   const d=await supabaseClient.from("invoice_items").delete().eq("invoice_id",invoice.id);if(d.error)throw d.error;
-  const rows=validItems.map((item,index)=>({invoice_id:invoice.id,product_id:null,code:item.code||"",name:item.name||"",quantity:Number(item.qty)||0,price:Number(item.price)||0,line_total:calculateItemTotal(item),notes:item.notes||"",sort_order:index}));
-  const i=await supabaseClient.from("invoice_items").insert(rows);if(i.error)throw i.error;
+  const i=await supabaseClient.from("invoice_items").insert(rows);
+  if(i.error){
+    /* لو كتابة البنود فشلت: نرجّع البنود القديمة بدل ما الفاتورة تفضل من غير أصناف،
+       ولو الفاتورة جديدة أصلاً نشيلها. */
+    try{
+      if(oldItemRows&&oldItemRows.length){
+        await supabaseClient.from("invoice_items").insert(oldItemRows);
+      }else if(createdNow){
+        await supabaseClient.from("invoices").delete().eq("id",invoice.id);
+        currentInvoiceId=null;
+      }
+    }catch(rbErr){console.warn("invoice_items rollback:",rbErr);}
+    throw i.error;
+  }
   if(previousSnapshot)await createInvoiceRevisionIfNeeded(invoice.id,previousSnapshot,await buildInvoiceSnapshot(invoice.id,invoice,rows));
   updateHistoryCurrent();return invoice.id;
 }
@@ -2006,7 +2037,7 @@ async function openInvoiceFromHistory(id){
     document.getElementById("discountPercent").value=discountPercent;
     nextId=1;
     items=(ir.data||[]).map(row=>{
-      const p=getProducts().find(x=>x.code===row.code);
+      const p=getProductsAll().find(x=>x.code===row.code);
       return {id:nextId++,code:row.code||"",name:row.name||"",qty:Number(row.quantity)||0,price:Number(row.price)||0,image:p?.image||"",notes:row.notes||""};
     });
     currentRevision=await fetchLatestRevision(invoice.id);
@@ -2272,8 +2303,12 @@ let PRODUCT_OVERRIDES = {};
 let CUSTOM_PRODUCTS = [];
 let SUPABASE_PRODUCT_IMAGES = {};
 let DELETED_PRODUCT_CODES = {};
+let FROZEN_PRODUCT_CODES = {};      /* موجود بس مش ظاهر في الكتالوج */
+let PRODUCT_CATEGORIES = [];        /* أقسام الأصناف من السيرفر */
+let activeCategoryId = "";          /* القسم المفتوح في شبكة الاختيار */
 
-function getProducts(){
+/* كل الأصناف المعروفة — بتتنادى للأصناف القديمة في الفواتير عشان الاسم والصورة ما يضيعوش */
+function getProductsAll(){
   const base = PRODUCTS.map(p => {
     const override = PRODUCT_OVERRIDES[p.code] || {};
     return {
@@ -2282,11 +2317,31 @@ function getProducts(){
       image: override.image || SUPABASE_PRODUCT_IMAGES[p.code] || p.image || ""
     };
   });
-  const all = base.concat(CUSTOM_PRODUCTS.map(p => ({...p})));
-  const visible = all.filter(p => !DELETED_PRODUCT_CODES[String((p&&p.code)||"").trim()]);
+  return base.concat(CUSTOM_PRODUCTS.map(p => ({...p})));
+}
+/* الكتالوج اللي بيتعرض للاختيار: من غير المحذوف ومن غير المجمّد */
+function getProducts(){
+  const visible = getProductsAll().filter(p => {
+    const code=String((p&&p.code)||"").trim();
+    return !DELETED_PRODUCT_CODES[code] && !FROZEN_PRODUCT_CODES[code];
+  });
   return visible.sort((a,b)=>productDisplayIndex(a.code)-productDisplayIndex(b.code));
 }
 
+function categoryNameFor(id){
+  if(!id) return "";
+  const c=(PRODUCT_CATEGORIES||[]).find(x=>String(x.id)===String(id));
+  return c?String(c.name||""):"";
+}
+async function loadProductCategories(){
+  PRODUCT_CATEGORIES=[];
+  try{
+    if(!supabaseClient) return;
+    const r=await supabaseClient.from("product_categories").select("id,name,sort_order").order("sort_order",{ascending:true});
+    if(r.error){ console.warn("categories:",r.error.message||r.error); return; }
+    PRODUCT_CATEGORIES=r.data||[];
+  }catch(e){ console.warn("categories:",e); }
+}
 async function loadDeletedProductCodes(){
   DELETED_PRODUCT_CODES = {};
   try{
@@ -2312,13 +2367,15 @@ async function loadProductsFromSupabase(){
   try{
     if(!supabaseClient) return;
     await loadDeletedProductCodes();
+    await loadProductCategories();
     const r=await supabaseClient
       .from("products")
-      .select("id,code,name,price,image_url")
+      .select("id,code,name,price,image_url,frozen,category_id")
       .order("id",{ascending:true});
     if(r.error) throw r.error;
 
     SUPABASE_PRODUCT_IMAGES = {};
+    FROZEN_PRODUCT_CODES = {};
     const remoteRows=r.data||[];
     const remoteByCode={};
 
@@ -2327,6 +2384,7 @@ async function loadProductsFromSupabase(){
       if(!code) return;
       remoteByCode[code]=p;
       if(p.image_url) SUPABASE_PRODUCT_IMAGES[code]=String(p.image_url);
+      if(p.frozen) FROZEN_PRODUCT_CODES[code]=true;
     });
 
     // الاسم والسعر والصورة من Supabase هي المصدر المشترك للأصناف.
@@ -2337,6 +2395,9 @@ async function loadProductsFromSupabase(){
       if(remote.price!=null && remote.price!=="") p.price=Number(remote.price)||0;
       if(remote.image_url) p.image=String(remote.image_url);
       if(remote.id!=null) p.id=remote.id;
+      p.category_id=remote.category_id||null;
+      const catName=categoryNameFor(remote.category_id);
+      if(catName) p.category=catName;
     });
 
     // إظهار أي صنف أُضيف مركزيًا في Supabase ولم يكن موجودًا في القائمة الثابتة.
@@ -2348,7 +2409,8 @@ async function loadProductsFromSupabase(){
         code,
         name:String(p.name||""),
         price:Number(p.price)||0,
-        category:"أصناف أخرى",
+        category:categoryNameFor(p.category_id)||"أصناف أخرى",
+        category_id:p.category_id||null,
         image:p.image_url?String(p.image_url):""
       });
     });
@@ -2420,10 +2482,34 @@ function productOptionsHTML(selectedCode="", multiple=false){
 let selectedProductCodes = new Set();
 let managedProductImage = "";
 
+function renderProductCategoryBar(){
+  const bar=document.getElementById("productCategoryBar");
+  if(!bar) return;
+  const cats=PRODUCT_CATEGORIES||[];
+  if(!cats.length){ bar.innerHTML=""; bar.style.display="none"; return; }
+  const all=getProducts();
+  const chip=function(id,label,count){
+    return '<button type="button" class="pcat-chip'+(String(activeCategoryId)===String(id)?" active":"")+'" onclick="pickCategory(\''+id+'\')">'+escapeHtml(label)+' <span class="pcat-count">'+count+'</span></button>';
+  };
+  let html=chip("","كل الأصناف",all.length);
+  cats.forEach(function(c){
+    const n=all.filter(function(p){return String(p.category_id||"")===String(c.id);}).length;
+    html+=chip(c.id,c.name,n);
+  });
+  bar.style.display="flex";
+  bar.innerHTML=html;
+}
+function pickCategory(id){ activeCategoryId=id||""; renderProductCategoryBar(); renderProductPickerGrid(); }
 function renderProductPickerGrid(){
   const grid = document.getElementById("productPickerGrid");
   if(!grid) return;
-  const products = getProducts();
+  renderProductCategoryBar();
+  let products = getProducts();
+  if(activeCategoryId) products=products.filter(function(p){return String(p.category_id||"")===String(activeCategoryId);});
+  if(!products.length){
+    grid.innerHTML='<div class="pc-empty">مفيش أصناف في القسم ده.</div>';
+    return;
+  }
   grid.innerHTML = products.map(p => {
     const selected = selectedProductCodes.has(p.code);
     const image = p.image ? '<img class="pc-img" src="' + escapeHtml(p.image) + '" alt="">' : '<div class="pc-noimg">📦</div>';
@@ -2482,6 +2568,7 @@ function populateProductPicker(){
 }
 function openProductPicker(){
   selectedProductCodes = new Set();
+  activeCategoryId = "";
   populateProductPicker();
   document.getElementById("productManageArea").style.display = "none";
   document.getElementById("productPickerModal").classList.add("open");
@@ -3740,7 +3827,7 @@ async function updateOrderItemNote(itemId, value){
 }
 
 function getPrepProductImage(code, productId){
-  const p=getProducts().find(x=>(productId && x.id===productId)||x.code===code);
+  const p=getProductsAll().find(x=>(productId && x.id===productId)||x.code===code);
   return p?.image_url||p?.image||"";
 }
 
