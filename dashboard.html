@@ -1127,9 +1127,10 @@ function rolePill(role){
 async function renderAccounts(){
   var el=document.getElementById("screen");
   el.innerHTML='<div class="card"><div class="toolbar"><span class="count-chip" id="accCount">—</span>'+
+    '<button class="btn primary" onclick="openAddAccount()">＋ إضافة حساب</button>'+
     '<button class="btn" onclick="loadAccounts()">↻ تحديث</button></div>'+
     '<div id="accTable"><div class="empty">جارٍ التحميل...</div></div>'+
-    '<div class="muted" style="margin-top:10px">تغيير الباسورد بيتم من السيرفر (دالة admin-set-password). لو الدالة لسه مش منشورة، الشاشة بتبعت لينك إعادة تعيين على بريد الحساب بدالها.</div></div>';
+    '<div class="muted" style="margin-top:10px">إضافة الحساب وتغيير الدور وإيقاف الحساب كلهم بيتموا من السيرفر (دالة admin-users) بعد التحقق من إن اللي داخل مدير. تغيير الباسورد من دالة admin-set-password، ولو مش منشورة الشاشة بتبعت لينك إعادة تعيين على بريد الحساب بدالها.</div></div>';
   await loadAccounts();
 }
 async function loadAccounts(){
@@ -1142,16 +1143,21 @@ async function loadAccounts(){
       var rr=await sb.from("app_roles").select("user_id,role");
       if(!rr.error)(rr.data||[]).forEach(function(x){ roles[String(x.user_id)]=x.role; });
     }catch(e){}
-    ACC.rows=(r.data||[]).map(function(a){ return Object.assign({},a,{role:roles[String(a.user_id)]||""}); });
+    var banned={};
+    try{
+      var lu=await adminUsers({action:"list"});
+      (lu.users||[]).forEach(function(u){ if(u.banned) banned[String(u.id)]=true; });
+    }catch(e){ /* دالة إدارة الحسابات لسه مش منشورة — الشاشة بتكمل من غير حالة الإيقاف */ }
+    ACC.rows=(r.data||[]).map(function(a){ return Object.assign({},a,{role:roles[String(a.user_id)]||"",banned:!!banned[String(a.user_id)]}); });
     document.getElementById("accCount").textContent=ACC.rows.length+" حساب";
     if(!ACC.rows.length){ box.innerHTML='<div class="empty">مفيش حسابات ظاهرة. الدالة team_accounts لسه مااتطبقتش على قاعدة البيانات.</div>'; return; }
     box.innerHTML='<div class="table-wrap"><table><thead><tr><th>الحساب</th><th>الدور</th><th>آخر دخول</th><th>آخر ظهور</th><th>الجهاز</th><th></th></tr></thead><tbody>'+
       ACC.rows.map(function(a){
-        return '<tr><td><b>'+esc(a.email||"—")+'</b></td><td>'+rolePill(a.role)+'</td>'+
+        return '<tr><td><b>'+esc(a.email||"—")+'</b>'+(a.banned?' <span class="pill off">موقوف</span>':'')+'</td><td>'+rolePill(a.role)+'</td>'+
           '<td class="muted">'+(a.last_sign_in_at?fmtDateTime(a.last_sign_in_at):"—")+'</td>'+
           '<td class="muted">'+(a.updated_at?fmtDateTime(a.updated_at):"—")+'</td>'+
           '<td class="muted">'+esc(deviceLabel(a.user_agent))+'</td>'+
-          '<td><button class="btn sm" onclick="openPasswordForm(\''+esc(a.user_id)+'\')">تعيين باسورد</button></td></tr>';
+          '<td style="white-space:nowrap">'+accActions(a)+'</td></tr>';
       }).join("")+'</tbody></table></div>';
   }catch(err){
     box.innerHTML='<div class="empty">تعذر تحميل الحسابات: '+esc(err&&err.message?err.message:err)+'</div>';
@@ -1206,6 +1212,106 @@ async function savePassword(userId){
   msg.textContent="تم تغيير الباسورد.";
   toast("تم تغيير باسورد "+a.email+".","ok");
   setTimeout(closeModal,900);
+}
+
+/* ============ إدارة الحسابات: إضافة / تغيير دور / إيقاف وتشغيل ============ */
+/* كل العمليات بتتم في السيرفر (Edge Function: admin-users) — المتصفح بيبعت
+   توكن الجلسة بس، والسيرفر بيتأكد إن الحساب مدير قبل أي حاجة. */
+async function adminUsers(payload){
+  var r=await sb.functions.invoke("admin-users",{body:payload});
+  var code="";
+  try{ if(r.data&&r.data.error) code=String(r.data.error); }catch(e){}
+  if(!code && r.error){
+    var m=String((r.error&&r.error.message)||r.error||"");
+    var mm=m.match(/"error"\s*:\s*"([a-z_]+)"/);
+    code=mm?mm[1]:"";
+    if(!code) code=/Failed to send|404|not found/i.test(m)?"function_not_deployed":m;
+  }
+  if(!code && (!r.data || r.data.ok!==true)) code=(r.data&&r.data.error)||"unknown_error";
+  if(code) throw new Error(code);
+  return r.data;
+}
+var ACC_ERRORS={
+  not_manager:"الحساب اللي داخل مش مدير — مش مسموح.",
+  not_authenticated:"لازم تسجّل دخول من جديد.",
+  email_taken:"البريد ده متسجل بالفعل.",
+  invalid_email:"البريد مش صحيح.",
+  weak_password:"الباسورد ضعيف — ٨ حروف على الأقل.",
+  bad_role:"الدور لازم يكون مدير أو محضر.",
+  cannot_change_own_role:"مش مسموح تغيّر دور حسابك أنت.",
+  cannot_disable_self:"مش مسموح توقف حسابك أنت.",
+  last_manager:"لازم يفضل مدير واحد على الأقل.",
+  user_not_found:"الحساب مش موجود.",
+  function_not_deployed:"دالة إدارة الحسابات لسه مش منشورة على السيرفر — انشر admin-users الأول."
+};
+function accErrText(code){ return ACC_ERRORS[code]||("تعذر تنفيذ العملية: "+code); }
+function accActions(a){
+  var id=esc(a.user_id);
+  return '<button class="btn sm" onclick="openPasswordForm(\''+id+'\')">تعيين باسورد</button> '+
+    '<button class="btn sm" onclick="openRoleForm(\''+id+'\')">تغيير الدور</button> '+
+    '<button class="btn sm" onclick="toggleAccountActive(\''+id+'\')">'+(a.banned?'تشغيل':'إيقاف')+'</button>';
+}
+function openAddAccount(){
+  openModal("إضافة حساب",
+    '<p style="margin:0 0 12px">إنشاء حساب جديد وتحديد دوره. الحساب يشتغل فورًا من غير تأكيد بريد.</p>'+
+    '<div class="form-grid">'+
+    '<div class="fld full"><label>البريد الإلكتروني</label><input id="naEmail" type="email" autocomplete="off" placeholder="name@example.com"></div>'+
+    '<div class="fld full"><label>كلمة المرور (٨ حروف على الأقل)</label><input id="naPass" type="password" autocomplete="new-password"></div>'+
+    '<div class="fld full"><label>الدور</label><select id="naRole"><option value="preparer">محضر</option><option value="manager">مدير</option></select></div>'+
+    '</div><div class="msg" id="naMsg"></div>',
+    '<button class="btn primary" onclick="saveNewAccount()">إنشاء الحساب</button>'+
+    '<button class="btn" onclick="closeModal()">إلغاء</button>');
+}
+async function saveNewAccount(){
+  var email=(document.getElementById("naEmail").value||"").trim();
+  var pass=document.getElementById("naPass").value||"";
+  var role=document.getElementById("naRole").value||"preparer";
+  var msg=document.getElementById("naMsg");
+  function bad(t){ msg.textContent=t; msg.className="msg err"; }
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ bad("اكتب بريد صحيح."); return; }
+  if(pass.length<8){ bad("الباسورد لازم ٨ حروف على الأقل."); return; }
+  msg.textContent="جارٍ الإنشاء..."; msg.className="msg";
+  try{
+    await adminUsers({action:"create",email:email,password:pass,role:role});
+    msg.className="msg ok";
+    msg.textContent="اتعمل الحساب ودوره «"+(role==="manager"?"مدير":"محضر")+"».";
+    toast("اتعمل حساب "+email+" كـ"+(role==="manager"?"مدير":"محضر")+".","ok");
+    await loadAccounts();
+    setTimeout(closeModal,900);
+  }catch(err){ bad(accErrText(String((err&&err.message)||err))); }
+}
+function openRoleForm(userId){
+  var a=accById(userId); if(!a) return;
+  openModal("تغيير الدور",
+    '<p style="margin:0 0 12px">حساب: <b>'+esc(a.email)+"</b></p>"+
+    '<div class="form-grid"><div class="fld full"><label>الدور</label><select id="crRole">'+
+      '<option value="preparer"'+(a.role==="preparer"?" selected":"")+'>محضر</option>'+
+      '<option value="manager"'+(a.role==="manager"?" selected":"")+'>مدير</option></select></div></div>'+
+    '<div class="msg" id="crMsg"></div>',
+    '<button class="btn primary" onclick="saveRole(\''+esc(userId)+'\')">حفظ الدور</button>'+
+    '<button class="btn" onclick="closeModal()">إلغاء</button>');
+}
+async function saveRole(userId){
+  var role=document.getElementById("crRole").value;
+  var msg=document.getElementById("crMsg");
+  msg.textContent="جارٍ الحفظ..."; msg.className="msg";
+  try{
+    await adminUsers({action:"set_role",user_id:userId,role:role});
+    msg.className="msg ok"; msg.textContent="اتغيّر الدور.";
+    toast("اتغيّر الدور لـ"+(role==="manager"?"مدير":"محضر")+".","ok");
+    await loadAccounts();
+    setTimeout(closeModal,800);
+  }catch(err){ msg.className="msg err"; msg.textContent=accErrText(String((err&&err.message)||err)); }
+}
+async function toggleAccountActive(userId){
+  var a=accById(userId); if(!a) return;
+  var makeActive=!!a.banned;
+  if(!confirm((makeActive?"تشغيل الحساب «":"إيقاف الحساب «")+esc(a.email)+"»؟")) return;
+  try{
+    await adminUsers({action:"set_active",user_id:userId,active:makeActive});
+    toast(makeActive?"اتشغّل الحساب.":"اتوقف الحساب.","ok");
+    await loadAccounts();
+  }catch(err){ toast(accErrText(String((err&&err.message)||err)),"err"); }
 }
 
 /* ============ تقارير ============ */

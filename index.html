@@ -2473,9 +2473,31 @@ async function loadDeletedProductCodes(){
   }
 }
 
+async function loadPreparerCatalogImages(){
+  /* المحضّر مالوش قراءة على جدول products (فيه الأسعار)، فبيقرا view
+     preparer_catalog اللي فيه الكود والاسم والصورة بس — من غير أي عمود سعر. */
+  try{
+    if(!supabaseClient) return;
+    const r=await supabaseClient.from("preparer_catalog").select("code,name,image_url");
+    if(r.error){ console.warn("preparer_catalog:",r.error.message||r.error); return; }
+    SUPABASE_PRODUCT_IMAGES = {};
+    (r.data||[]).forEach(function(row){
+      const code=String(row.code||"").trim();
+      if(!code) return;
+      if(row.image_url) SUPABASE_PRODUCT_IMAGES[code]=String(row.image_url);
+      const local=PRODUCTS.find(function(x){return String(x.code)===code;});
+      if(local){
+        if(row.name!=null && String(row.name).trim()) local.name=String(row.name);
+        if(row.image_url) local.image=String(row.image_url);
+      }
+    });
+    console.log("preparer catalog synced:",(r.data||[]).length);
+  }catch(err){ console.warn("loadPreparerCatalogImages:",err); }
+}
 async function loadProductsFromSupabase(){
   try{
     if(!supabaseClient) return;
+    if(typeof isPreparer==="function" && isPreparer()){ await loadPreparerCatalogImages(); return; }
     await loadDeletedProductCodes();
     await loadProductCategories();
     const r=await supabaseClient
@@ -4111,8 +4133,9 @@ async function loadOrders(){
 
 async function toggleOrderItemPrepared(itemId, prepared){
   try{
-    const q=await supabaseClient.from("order_items").update({prepared:!!prepared,prepared_by:actorLabel(),prepared_at:new Date().toISOString()}).eq("id",itemId);
+    const q=await supabaseClient.from("order_items").update({prepared:!!prepared,prepared_by:actorLabel(),prepared_at:new Date().toISOString()}).eq("id",itemId).select("id,prepared");
     if(q.error) throw q.error;
+    if(!(q.data&&q.data.length)) throw writeBlockedError("order_item prepared");
     const item=ordersCache.flatMap(o=>o.order_items||[]).find(x=>x.id===itemId);
     if(item) item.prepared=!!prepared;
     const order=ordersCache.find(o=>(o.order_items||[]).some(x=>x.id===itemId));
@@ -4120,14 +4143,16 @@ async function toggleOrderItemPrepared(itemId, prepared){
     renderOrders();
   }catch(err){
     console.error("toggleOrderItemPrepared:",err);
-    alert("تعذر حفظ حالة الصنف.");
+    if(err&&err.code==="WRITE_BLOCKED") alert("حالة الصنف ماتسجّلتش على السيرفر — العلامة هتفضل زي ما هي. بلّغ المدير.");
+    else alert("تعذر حفظ حالة الصنف.");
   }
 }
 
 async function updateOrderItemNote(itemId, value){
   try{
-    const q=await supabaseClient.from("order_items").update({notes:String(value||"").trim()}).eq("id",itemId);
+    const q=await supabaseClient.from("order_items").update({notes:String(value||"").trim()}).eq("id",itemId).select("id");
     if(q.error) throw q.error;
+    if(!(q.data&&q.data.length)) throw writeBlockedError("order_item note");
     const item=ordersCache.flatMap(o=>o.order_items||[]).find(x=>x.id===itemId);
     if(item) item.notes=String(value||"").trim();
   }catch(err){
@@ -4258,6 +4283,11 @@ function renderOrders(){
   }).join("")).join("");
   list.innerHTML=(unackedCount?'<div class="prep-rev-summary">⚠️ فيه تعديل على '+unackedCount+' فاتورة — راجعها تحت قبل ما تخلّص التحضير</div>':'')+rowsHtml;
 }
+function writeBlockedError(what){
+  const e=new Error((what||"write")+" not persisted (blocked by RLS)");
+  e.code="WRITE_BLOCKED";
+  return e;
+}
 async function setOrderStatus(id,status){
   try{
     if(status==="completed"){
@@ -4267,11 +4297,36 @@ async function setOrderStatus(id,status){
     }
     const q=await supabaseClient.from("orders").update({status:status,completed_at:status==="completed"?new Date().toISOString():null}).eq("id",id);
     if(q.error)throw q.error;
-    if(status==="completed"){const order=ordersCache.find(o=>o.id===id);if(order&&order.revision)prepAckSet(id,order.revision.id);logActivity({action:"order_completed",order_id:id,order_number:order?order.order_number:null,invoice_id:order?order.invoice_id:null});if(order)await sendOrderPushNotification(id,"completed",order.order_number);if(order?.revision_id){try{const rq=await supabaseClient.from("invoice_revisions").update({status:"completed"}).eq("id",order.revision_id);if(rq.error)console.warn("revision complete:",rq.error.message||rq.error);}catch(revErr){console.warn("revision complete:",revErr);}}}
+
+    /* تحقق إجباري: RLS لو فلترت الصف، PostgREST بيرجع نجاح من غير أي صف —
+       فبنقرا الحالة تاني من نفس المصدر اللي الشاشة بتقرا منه.
+       المحضّر بيقرا من preparer_orders (الطلبات الجاري تحضيرها بس)،
+       فاختفاء الطلب من القايمة معناه إنه اتقفل فعلًا. */
     await loadOrders();
+    const after=ordersCache.find(o=>o.id===id);
+    const landed = (status==="completed")
+      ? (!after || after.status==="completed")
+      : (!!after && after.status===status);
+    if(!landed) throw writeBlockedError("order status");
+
+    if(status==="completed"){
+      const order=ordersCache.find(o=>o.id===id)||{};
+      if(order&&order.revision)prepAckSet(id,order.revision.id);
+      logActivity({action:"order_completed",order_id:id,order_number:order.order_number||null,invoice_id:order.invoice_id||null});
+      if(order&&order.order_number)await sendOrderPushNotification(id,"completed",order.order_number);
+      if(order&&order.revision_id){try{const rq=await supabaseClient.from("invoice_revisions").update({status:"completed"}).eq("id",order.revision_id);if(rq.error)console.warn("revision complete:",rq.error.message||rq.error);}catch(revErr){console.warn("revision complete:",revErr);}}
+    }
     refreshHistoryIfOpen();
     return true;
-  }catch(err){console.error("setOrderStatus:",err);appAlert("تعذر تحديث حالة التحضير.","err");return false;}
+  }catch(err){
+    console.error("setOrderStatus:",err);
+    if(err&&err.code==="WRITE_BLOCKED"){
+      appAlert("التحضير ماتسجّلش على السيرفر — الطلب رجع «جاري التحضير» زي ما كان.\nحساب المحضّر محتاج صلاحية تعديل على الطلبات. بلّغ المدير.","err");
+    }else{
+      appAlert("تعذر تحديث حالة التحضير.","err");
+    }
+    return false;
+  }
 }
 async function completeOrder(id){
   const order=ordersCache.find(o=>o.id===id);
@@ -4293,11 +4348,18 @@ async function undoCompleteOrder(id,silent){
   try{
     const q=await supabaseClient.from("orders").update({status:"preparing",completed_at:null}).eq("id",id);
     if(q.error)throw q.error;
+    await loadOrders();
+    const after=ordersCache.find(o=>o.id===id);
+    if(!after||after.status!=="preparing") throw writeBlockedError("order undo");
     if(order?.revision_id){const rq=await supabaseClient.from("invoice_revisions").update({status:"sent"}).eq("id",order.revision_id);if(rq.error)throw rq.error;}
     logActivity({action:"order_undone",order_id:id,order_number:no,invoice_id:order?order.invoice_id:null});
-    await loadOrders();refreshHistoryIfOpen();
+    refreshHistoryIfOpen();
     showToast("رجعت الفاتورة "+no+" لجاري التحضير.","ok");
-  }catch(err){console.error("undoCompleteOrder:",err);appAlert("تعذر الرجوع. جرّب تاني.","err");}
+  }catch(err){
+    console.error("undoCompleteOrder:",err);
+    if(err&&err.code==="WRITE_BLOCKED") appAlert("الرجوع ماتسجّلش على السيرفر — الحالة زي ما هي. بلّغ المدير.","err");
+    else appAlert("تعذر الرجوع. جرّب تاني.","err");
+  }
 }
 async function deleteOrder(id){
   const order=ordersCache.find(o=>o.id===id);if(!order)return;
@@ -4648,7 +4710,7 @@ function exportImageFromButton(){
 async function toggleOrderItemShortage(itemId, shortage){
   try{
     var now=new Date().toISOString();
-    var q=await supabaseClient.from("order_items").update({shortage:!!shortage,prepared_by:actorLabel(),prepared_at:now}).eq("id",itemId);
+    var q=await supabaseClient.from("order_items").update({shortage:!!shortage,prepared_by:actorLabel(),prepared_at:now}).eq("id",itemId).select("id");
     if(q.error)throw q.error;
     var item=ordersCache.flatMap(function(o){return o.order_items||[];}).find(function(x){return x.id===itemId;});
     if(item)item.shortage=!!shortage;
@@ -4669,7 +4731,7 @@ function queuePrepNote(itemId,value){
 async function savePrepNote(itemId,value,quiet){
   var text=String(value||"").trim().slice(0,200);
   try{
-    var q=await supabaseClient.from("order_items").update({prep_note:text,prepared_by:actorLabel(),prepared_at:new Date().toISOString()}).eq("id",itemId);
+    var q=await supabaseClient.from("order_items").update({prep_note:text,prepared_by:actorLabel(),prepared_at:new Date().toISOString()}).eq("id",itemId).select("id");
     if(q.error)throw q.error;
     var item=ordersCache.flatMap(function(o){return o.order_items||[];}).find(function(x){return x.id===itemId;});
     var before=item?String(item.prep_note||""):"";
