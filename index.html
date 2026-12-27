@@ -985,6 +985,7 @@ body.preparer-mode .prep-role-switch{display:inline-block}
       <button class="btn-orders" onclick="createOrderFromCurrentInvoice()">📦 إرسال للتحضير</button>
       <button class="btn-clear" onclick="clearInvoice()">مسح الكل</button>
       <button class="btn-pdf" onclick="exportPDF()">📄 تصدير PDF</button>
+      <button class="btn-whatsapp" id="btnSharePdf" onclick="shareInvoiceWhatsApp()">📤 مشاركة واتساب</button>
       <button class="btn-img" onclick="exportImageFromButton()">🖼️ تصدير صورة</button>
     </div>
   </section>
@@ -1607,6 +1608,10 @@ async function saveCurrentInvoiceToSupabase(){
 }
 
 function showToast(text,ms,kind,action){
+  /* بعض الاستدعاءات القديمة بتبعت النوع في مكان المدة (أو العكس)،
+     وده كان بيخلي الرسالة تختفي في نفس اللحظة. بنظّبط الترتيب هنا. */
+  if(typeof ms==="string"&&typeof kind==="number"){const t=ms;ms=kind;kind=t;}
+  else if(typeof ms==="string"&&(kind===undefined||kind===null||kind==="")){kind=ms;ms=undefined;}
   const el=document.getElementById("appToast");if(!el)return;
   const raw=String(text==null?"":text);
   let k=kind;
@@ -1682,7 +1687,7 @@ function setSaveState(state,no){
     bar.innerHTML='<span>•</span><span>فيه تعديلات لسه ما اتحفظتش — دوس «حفظ» تحت.</span>';
   }
 }
-function markInvoiceDirty(){setSaveState("dirty");}
+function markInvoiceDirty(){setSaveState("dirty");saveDraftSoon();}
 
 /* تحديث سجل الفواتير بعد أي تغيير في حالة التحضير */
 function refreshHistoryIfOpen(){
@@ -2099,7 +2104,92 @@ async function deleteInvoiceFromHistory(id){
   }finally{hideAppLoading();}
 }
 
+/* =========================================================
+   المسودة — الفاتورة الجارية بتتحفظ على الجهاز أول بأول
+   عشان لو التليفون رن أو التطبيق اتقفل، ترجع زي ما هي.
+   ========================================================= */
+var DRAFT_KEY="asil_invoice_draft_v1";
+var draftTimer=null;
+var draftSuppressed=false;   /* بعد الحفظ/التصدير: مفيش مسودة لحد أول تعديل جديد */
+function draftSnapshot(){
+  try{
+    return {
+      v:1,
+      at:Date.now(),
+      invoiceId:currentInvoiceId||null,
+      number:invoiceNumber||"",
+      date:invoiceDisplayDate||"",
+      client:(document.getElementById("clientName")||{}).value||"",
+      phone:(document.getElementById("clientPhone")||{}).value||"",
+      notes:(document.getElementById("notesInput")||{}).value||"",
+      discount:Number(discountPercent)||0,
+      items:(items||[]).map(function(i){return {code:i.code||"",name:i.name||"",qty:Number(i.qty)||0,price:Number(i.price)||0,notes:i.notes||"",image:i.image||""};})
+    };
+  }catch(e){ return null; }
+}
+function saveDraftNow(){
+  try{
+    if(draftSuppressed) return;
+    var d=draftSnapshot(); if(!d) return;
+    var empty=!d.items.length&&!String(d.client).trim()&&!String(d.phone).trim()&&!String(d.notes).trim()&&!d.discount;
+    if(empty){ localStorage.removeItem(DRAFT_KEY); return; }
+    localStorage.setItem(DRAFT_KEY,JSON.stringify(d));
+  }catch(e){ console.warn("saveDraftNow:",e); }
+}
+function saveDraftSoon(){
+  try{
+    draftSuppressed=false;
+    if(draftTimer) clearTimeout(draftTimer);
+    draftTimer=setTimeout(function(){draftTimer=null;saveDraftNow();},700);
+    scheduleInvoicePdfWarm();
+  }catch(e){}
+}
+function clearDraft(){
+  try{
+    draftSuppressed=true;
+    if(draftTimer){clearTimeout(draftTimer);draftTimer=null;}
+    localStorage.removeItem(DRAFT_KEY);
+  }catch(e){}
+}
+function restoreDraft(){
+  try{
+    var raw=localStorage.getItem(DRAFT_KEY);
+    if(!raw) return false;
+    var d=JSON.parse(raw);
+    if(!d||d.v!==1||!Array.isArray(d.items)){ clearDraft(); return false; }
+    if(!d.items.length) { clearDraft(); return false; }
+    items=d.items.map(function(x,i){
+      return {id:i+1,code:String(x.code||""),name:String(x.name||""),qty:Number(x.qty)||0,price:Number(x.price)||0,notes:String(x.notes||""),image:String(x.image||"")};
+    });
+    nextId=items.length+1;
+    discountPercent=Math.max(0,Math.min(100,Number(d.discount)||0));
+    currentInvoiceId=d.invoiceId||null;
+    currentRevision=null;
+    if(d.number) invoiceNumber=String(d.number);
+    invoiceDisplayDate=d.date||"";
+    var nameEl=document.getElementById("clientName"); if(nameEl) nameEl.value=String(d.client||"");
+    var phoneEl=document.getElementById("clientPhone"); if(phoneEl) phoneEl.value=String(d.phone||"");
+    var notesEl=document.getElementById("notesInput"); if(notesEl) notesEl.value=String(d.notes||"");
+    var discEl=document.getElementById("discountPercent"); if(discEl) discEl.value=String(discountPercent);
+    var noEl=document.getElementById("invoiceNoDisplay"); if(noEl) noEl.textContent=invoiceNumber;
+    var dateEl=document.getElementById("dateDisplay"); if(dateEl) dateEl.textContent=invoiceDisplayDate?formatDateFromValue(invoiceDisplayDate):formatDate();
+    renderItems(); renderInvoice(); updateHistoryCurrent(); renderRevisionBar(); setSaveState("dirty");
+    draftSuppressed=false;
+    return true;
+  }catch(e){
+    console.warn("restoreDraft:",e);
+    clearDraft();
+    return false;
+  }
+}
+/* حفظ فوري لو الصفحة هتتقفل أو التطبيق راح للخلفية */
+try{
+  window.addEventListener("pagehide",saveDraftNow);
+  document.addEventListener("visibilitychange",function(){ if(document.hidden) saveDraftNow(); });
+}catch(e){}
+
 function startNewInvoice(scroll=true){
+  clearDraft();
   currentInvoiceId=null;
   currentOrderId=null;
   currentRevision=null;
@@ -2142,6 +2232,7 @@ async function saveInvoiceManually(){
     updateHistoryCurrent();
     renderRevisionBar();
     setSaveState("saved", invoiceNumber);
+    clearDraft();
     logActivity({action:"invoice_saved",invoice_id:id,order_number:invoiceNumber,details:(document.getElementById("clientName")?.value||"").trim()});
     showToast(currentRevision&&currentRevision.status==="pending"
       ? "اتحفظت الفاتورة رقم "+invoiceNumber+". وفيها تعديل محتاج يبعت للتحضير — الزرار فوق."
@@ -2328,6 +2419,25 @@ function getProducts(){
   return visible.sort((a,b)=>productDisplayIndex(a.code)-productDisplayIndex(b.code));
 }
 
+/* رابط صورة الصنف: لو مخزّن كمسار نسبي (central/xxx.jpg) نكمّله لرابط Storage كامل،
+   لأن مستند الطباعة بيتفتح على about:blank والمسار النسبي مش هيتحل فيه. */
+function resolveProductImage(src){
+  var s=String(src==null?"":src).trim();
+  if(!s) return "";
+  if(/^(https?:|data:|blob:)/i.test(s)) return s;
+  if(/^\/\//.test(s)) return "https:"+s;
+  var base=String(typeof SUPABASE_URL!=="undefined"?SUPABASE_URL:"")+"/storage/v1/object/public/product-images/";
+  var path=s.replace(/^\/+/,"").replace(/^storage\/v1\/object\/public\/product-images\//,"").replace(/^product-images\//,"");
+  return base+path;
+}
+/* صورة البند: اللي على البند الأولوية، وبعدها الكتالوج بالكود (بما فيهم الأصناف المجمّدة). */
+function productImageFor(code, fallback){
+  var direct=resolveProductImage(fallback);
+  if(direct) return direct;
+  var p=getProductsAll().find(function(x){return String(x.code)===String(code);});
+  if(!p) return "";
+  return resolveProductImage(p.image||p.image_url||"");
+}
 function categoryNameFor(id){
   if(!id) return "";
   const c=(PRODUCT_CATEGORIES||[]).find(x=>String(x.id)===String(id));
@@ -2704,6 +2814,7 @@ function moveItem(id, direction){
   items[target] = temp;
   renderItems();
   renderInvoice();
+  saveDraftSoon();
 }
 
 let draggedItemId = null;
@@ -2730,6 +2841,7 @@ function dropItem(event, targetId){
   items.splice(to,0,moved);
   renderItems();
   renderInvoice();
+  saveDraftSoon();
 }
 function endItemDrag(event){
   draggedItemId = null;
@@ -2881,6 +2993,7 @@ function restoreShippingDataFromLocal(){
 }
 
 async function clearInvoice(){
+  clearDraft();
   if(items.length===0)return;
   const okClear=await uiConfirm({title:"مسح الكل",message:"هتتمسح كل الأصناف اللي في الشاشة وتبدأ فاتورة جديدة.\nلو الفاتورة دي محفوظة قبل كده، نسختها المحفوظة مش هتتمسح.",okText:"امسح",cancelText:"إلغاء",danger:true});
   if(!okClear)return;
@@ -2902,7 +3015,7 @@ function itemCardHTML(item){
        ondragend="endItemDrag(event)">
     <div class="item-card-head">
       <div style="display:flex;align-items:center;gap:9px;">
-        ${item.image ? '<img class="item-product-image" src="' + escapeHtml(item.image) + '" alt="">' : '<div class="item-product-image-empty">📦</div>'}
+        ${productImageFor(item.code, item.image) ? '<img class="item-product-image" src="' + escapeHtml(productImageFor(item.code, item.image)) + '" alt="">' : '<div class="item-product-image-empty">📦</div>'}
         <span class="item-code-badge">${item.code || "—"}</span>
       </div>
       <div class="item-order-actions">
@@ -2971,7 +3084,7 @@ function renderInvoice(){
   document.getElementById("pInvNo").textContent = invoiceNumber;
   document.getElementById("pDate").textContent = invoiceDisplayDate ? formatDateFromValue(invoiceDisplayDate) : formatDate();
 
-  items.forEach(i => { if(i.code && !i.image){ const p=getProducts().find(p=>p.code===i.code); if(p) i.image=p.image||""; } });
+  items.forEach(i => { if(i.code && !i.image){ const p=getProductsAll().find(p=>p.code===i.code); if(p) i.image=p.image||p.image_url||""; } });
   const rows = items.filter(i => i.code);
   const rowsWrap = document.getElementById("pInvoiceRows");
   if(rows.length === 0){
@@ -2980,7 +3093,7 @@ function renderInvoice(){
     rowsWrap.innerHTML = rows.map((i, idx) => `
       <tr>
         <td>${idx + 1}</td>
-        <td>${i.image ? '<img src="' + escapeHtml(i.image) + '" style="width:42px;height:42px;object-fit:cover;border-radius:6px;background:#f3efe4" alt="">' : '—'}</td>
+        <td>${productImageFor(i.code, i.image) ? '<img src="' + escapeHtml(productImageFor(i.code, i.image)) + '" style="width:42px;height:42px;object-fit:cover;border-radius:6px;background:#f3efe4" alt="">' : '—'}</td>
         <td>${i.code}</td>
         <td class="cell-name">${i.name}</td>
         <td>${i.qty}</td>
@@ -3072,13 +3185,14 @@ function _invoicePrintCss(){
   ".sum .grand span{color:#e9e2d4}"+
   ".words{margin-top:8px;font-size:11.5px;font-weight:700;color:#79706e}"+
   ".inv-notes{margin-top:8px;background:#fff7e8;border:1px solid #efd39b;border-radius:8px;padding:8px 11px;font-size:11.5px;font-weight:700;color:#76511a;line-height:1.7}"+
-  ".sumwrap{break-inside:avoid;page-break-inside:avoid;margin-top:10px}"+".sum,.words,.inv-notes{break-inside:avoid;page-break-inside:avoid}"+".ftr{display:none}"+".page{position:relative;box-sizing:border-box;width:726px;margin:0 auto;height:1040px;padding-bottom:30px;overflow:hidden;break-after:page;page-break-after:always}"+".page.last{break-after:auto;page-break-after:auto}"+".pfoot{position:absolute;bottom:0;left:0;right:0;padding-top:6px;border-top:1px solid #e6ddca;display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:#79706e;font-weight:700}"+".pfoot .thx{font-size:11px;font-weight:800;color:#1c2b4a}"+
+  ".sumwrap{break-inside:avoid;page-break-inside:avoid;margin-top:10px}"+".sum,.words,.inv-notes{break-inside:avoid;page-break-inside:avoid}"+".ftr{display:none}"+".page{position:relative;box-sizing:border-box;width:726px;margin:0 auto;height:1040px;padding-bottom:30px;overflow:hidden;break-after:page;page-break-after:always}"+".page.last{break-after:auto;page-break-after:auto}"+".page.cont{padding-top:8px}"+".pfoot{position:absolute;bottom:0;left:0;right:0;padding-top:6px;border-top:1px solid #e6ddca;display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:#79706e;font-weight:700}"+".pfoot .thx{font-size:11px;font-weight:800;color:#1c2b4a}"+
   ".ftr .thanks{font-size:12px;font-weight:800;color:#1c2b4a}";
 }
 function _invoiceSheetHtml(){
   var d=_invData();
   var rows=d.rows.map(function(it,idx){
-    var img=it.image?'<img class="thumb" src="'+_esc(it.image)+'" alt="">':'';
+    var imgSrc=productImageFor(it.code,it.image);
+    var img=imgSrc?'<img class="thumb" src="'+_esc(imgSrc)+'" alt="">':'';
     var note=String(it.notes||"").trim();
     return '<tr><td class="c-idx">'+(idx+1)+'</td><td class="c-item"><div class="it">'+img+
       '<div class="it-txt"><div class="it-code">'+_esc(it.code||"—")+'</div>'+
@@ -3093,7 +3207,7 @@ function _invoiceSheetHtml(){
   '<header class="hdr"><div class="brand"><img class="logo" src="'+SHOP_LOGO+'" alt=""><div class="brand-txt"><div class="shop">'+_esc(d.shop)+'</div><div class="tag">فاتورة</div></div></div>'+
   '<div class="meta">'+
     '<div class="cell"><span>العميل</span><b>'+_esc(d.client||"—")+'</b></div>'+
-    '<div class="cell"><span>رقم العميل</span><b dir="ltr">'+_esc(d.phone||"—")+'</b></div>'+
+    '<div class="cell"><span>رقم العميل</span><b><span style="direction:ltr;unicode-bidi:isolate;display:inline-block">'+_esc(d.phone||"—")+'</span></b></div>'+
     '<div class="cell"><span>رقم الفاتورة</span><b>'+_esc(d.no||"—")+'</b></div>'+
     '<div class="cell"><span>التاريخ</span><b>'+_esc(d.date)+'</b></div>'+
   '</div></header>'+
@@ -3137,29 +3251,30 @@ function paginateInvoiceSheet(doc){
   var logoSrc=logoEl?logoEl.getAttribute("src"):"";
   out.innerHTML="";
   var made=[];
+  /* الرأس في الصفحة الأولى بس، والشكر في آخر صفحة بس.
+     صفحات النص: جدول الأصناف لوحده من غير رأس ومن غير تذييل. */
   function newPage(){
     var page=doc.createElement("div");
     page.className="page";
     if(!made.length&&hdr){
       page.appendChild(hdr.cloneNode(true));
-    }else if(logoSrc){
-      var ph=doc.createElement("div");ph.className="phdr";
-      var pi=doc.createElement("img");pi.className="plogo";pi.src=logoSrc;pi.alt="";
-      var ps=doc.createElement("span");ps.className="pshop";ps.textContent=shopTxt;
-      ph.appendChild(pi);ph.appendChild(ps);page.appendChild(ph);
+    }else{
+      page.className="page cont";
     }
     var t=tbl.cloneNode(false);
     if(thead)t.appendChild(thead.cloneNode(true));
     var tb=doc.createElement("tbody");
     t.appendChild(tb);page.appendChild(t);
+    out.appendChild(page);
+    var o={page:page,t:t,tb:tb};made.push(o);return o;
+  }
+  function addFooter(page){
     var f=doc.createElement("div");
     f.className="pfoot";
     var a=doc.createElement("span");a.className="thx";a.textContent="شكراً لتعاملكم معنا";
     var b=doc.createElement("span");b.textContent=shopTxt;
     f.appendChild(a);f.appendChild(b);
     page.appendChild(f);
-    out.appendChild(page);
-    var o={page:page,t:t,tb:tb};made.push(o);return o;
   }
   function bottomOf(o){return o.t.getBoundingClientRect().bottom-o.page.getBoundingClientRect().top;}
   /* كل صفحة بتتعبى بالقياس الفعلي للصفوف، وأول صف في أي صفحة بيبدأ تحت رأس الجدول */
@@ -3189,6 +3304,7 @@ function paginateInvoiceSheet(doc){
     }
     last.page.appendChild(tail);
   }
+  addFooter(made[made.length-1].page);
   made[made.length-1].page.classList.add("last");
   src.style.display="none";
   return made.length;
@@ -3301,54 +3417,11 @@ async function exportPDF(){
      بدون فتح Chrome أو نافذة متصفح خارجية. */
   if(isNativeAndroidApp()){
     try{
-      if(typeof html2pdf!=="function") throw new Error("مكتبة PDF غير متاحة");
-      renderInvoice();
-      mountPrintSheet();
-      try{ await document.fonts.ready; }catch(e){}
-      const pages=buildPdfPages();
-      if(!pages.length) throw new Error("لم يتم تجهيز الفاتورة للطباعة");
-
+      const pdfBlob=await buildInvoicePdfBlob();
       const filename=getInvoiceFileBaseName()+".pdf";
-      /* بنصوّر كل صفحة لوحدها بمقاس الورقة بالظبط (726×1040) وبعدين نحطها
-         في A4 بعرض 194mm — من غير أي قص أو تمدد. */
-      const shotOpt={
-        margin:0,
-        html2canvas:{
-          scale:2,
-          useCORS:true,
-          backgroundColor:"#ffffff",
-          scrollX:0,
-          scrollY:0,
-          x:0,
-          y:0,
-          width:PRINT_SHEET_W,
-          height:PRINT_PAGE_H,
-          windowWidth:PRINT_SHEET_W,
-          windowHeight:PRINT_PAGE_H,
-          logging:false
-        }
-      };
-      const pdf=await html2pdf().set({jsPDF:{unit:"mm",format:"a4",orientation:"portrait"}}).from(pages[0]).toPdf().get("pdf");
-      for(let k=pdf.getNumberOfPages();k>=1;k--)pdf.deletePage(k);
-      await new Promise(resolve=>setTimeout(resolve,30));
-      for(let i=0;i<pages.length;i++){
-        const canvas=await html2pdf().set(shotOpt).from(pages[i]).toCanvas().get("canvas");
-        if(!canvas||!canvas.width) throw new Error("تعذر تصوير الصفحة "+(i+1));
-        pdf.addPage();
-        pdf.addImage(canvas.toDataURL("image/jpeg",0.92),"JPEG",8,8,194,194*PRINT_PAGE_H/PRINT_SHEET_W);
-      }
-      const pdfBlob=pdf.output("blob");
-      const base64=await new Promise((resolve,reject)=>{
-        const reader=new FileReader();
-        reader.onload=()=>resolve(String(reader.result||"").split(",")[1]||"");
-        reader.onerror=reject;
-        reader.readAsDataURL(pdfBlob);
-      });
-      if(!base64) throw new Error("تعذر قراءة ملف PDF");
-
-      const cap=window.Capacitor;
-      const fs=cap?.Plugins?.Filesystem || (typeof cap?.registerPlugin==="function" ? cap.registerPlugin("Filesystem") : null);
-      if(!fs?.writeFile) throw new Error("إضافة ملفات Android غير متاحة");
+      const base64=await blobToBase64(pdfBlob);
+      const fs=getCapPlugin("Filesystem");
+      if(!fs||!fs.writeFile) throw new Error("إضافة ملفات Android غير متاحة");
       const saved=await fs.writeFile({
         path:"الأصيل/"+filename,
         data:base64,
@@ -3357,8 +3430,8 @@ async function exportPDF(){
       });
 
       /* مشاركة اختيارية من Android فقط؛ لا تفتح المتصفح. */
-      const share=cap?.Plugins?.Share || (typeof cap?.registerPlugin==="function" ? cap.registerPlugin("Share") : null);
-      if(share?.share && saved?.uri){
+      const share=getCapPlugin("Share");
+      if(share&&share.share&&saved&&saved.uri){
         try{
           await share.share({
             title:"فاتورة الأصيل",
@@ -3367,18 +3440,17 @@ async function exportPDF(){
             dialogTitle:"مشاركة الفاتورة"
           });
         }catch(shareErr){
-          if(shareErr?.message && !/cancel|abort/i.test(String(shareErr.message))){
+          if(shareErr&&shareErr.message&&!/cancel|abort/i.test(String(shareErr.message))){
             console.warn("Android share skipped:",shareErr);
           }
         }
       }
 
-      try{ removePrintSheet(); }catch(e){}
+      clearDraft();
       alert("تم تصدير الفاتورة PDF وحفظها داخل مجلد «الأصيل» في ملفات الهاتف.");
       return;
     }catch(err){
       console.error("native exportPDF error:",err);
-      try{ removePrintSheet(); }catch(e){}
       alert("تعذر إنشاء PDF داخل التطبيق. تأكد من وجود اتصال بالإنترنت لأول مرة ثم حاول مرة أخرى.");
       return;
     }
@@ -3393,11 +3465,244 @@ async function exportPDF(){
     setTimeout(() => {
       try{ printWindow.print(); }catch(e){ console.warn("print:",e); }
     }, 250);
+    clearDraft();
     showToast("اتفتحت نافذة الطباعة. اختار «حفظ كـ PDF» (Save as PDF) والملف هينزل في مجلد التنزيلات على تليفونك. مفيش ملف بيتحفظ لوحده.", 9000);
   }catch(err){
     console.error("exportPDF error:", err);
     alert("تعذر فتح نافذة طباعة الفاتورة. لو مظهرتش، اسمح بالنوافذ المنبثقة للموقع وجرب تاني.");
   }
+}
+
+/* =========================================================
+   PDF الفاتورة + المشاركة على واتساب
+   ========================================================= */
+
+/* إضافة Capacitor (Filesystem/Share) موجودة في الـAPK بالفعل.
+   في المتصفح بترجع null وبالتالي بنمشي على مسار الويب. */
+function getCapPlugin(name){
+  try{
+    var cap=window.Capacitor;
+    if(!cap) return null;
+    if(cap.Plugins&&cap.Plugins[name]) return cap.Plugins[name];
+    if(typeof cap.registerPlugin==="function") return cap.registerPlugin(name);
+    return null;
+  }catch(e){ return null; }
+}
+
+function blobToBase64(blob){
+  return new Promise(function(resolve,reject){
+    try{
+      var reader=new FileReader();
+      reader.onload=function(){resolve(String(reader.result||"").split(",")[1]||"");};
+      reader.onerror=reject;
+      reader.readAsDataURL(blob);
+    }catch(e){ reject(e); }
+  });
+}
+
+function downloadBlobFile(blob, filename){
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement("a");
+  a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(url);},20000);
+}
+
+/* بناء ملف PDF للفاتورة — نفس مسار الطباعة المعتمد (726×1040 لكل صفحة على A4 بعرض 194mm) */
+async function buildInvoicePdfBlob(){
+  if(typeof html2pdf!=="function") throw new Error("مكتبة PDF غير متاحة");
+  renderInvoice();
+  mountPrintSheet();
+  try{
+    try{ await document.fonts.ready; }catch(e){}
+    const pages=buildPdfPages();
+    if(!pages.length) throw new Error("لم يتم تجهيز الفاتورة للطباعة");
+
+    /* بنصوّر كل صفحة لوحدها بمقاس الورقة بالظبط (726×1040) وبعدين نحطها
+       في A4 بعرض 194mm — من غير أي قص أو تمدد. */
+    const shotOpt={
+      margin:0,
+      html2canvas:{
+        scale:2,
+        useCORS:true,
+        backgroundColor:"#ffffff",
+        scrollX:0,
+        scrollY:0,
+        x:0,
+        y:0,
+        width:PRINT_SHEET_W,
+        height:PRINT_PAGE_H,
+        windowWidth:PRINT_SHEET_W,
+        windowHeight:PRINT_PAGE_H,
+        logging:false
+      }
+    };
+    const pdf=await html2pdf().set({jsPDF:{unit:"mm",format:"a4",orientation:"portrait"}}).from(pages[0]).toPdf().get("pdf");
+    for(let k=pdf.getNumberOfPages();k>=1;k--)pdf.deletePage(k);
+    await new Promise(resolve=>setTimeout(resolve,30));
+    for(let i=0;i<pages.length;i++){
+      const canvas=await html2pdf().set(shotOpt).from(pages[i]).toCanvas().get("canvas");
+      if(!canvas||!canvas.width) throw new Error("تعذر تصوير الصفحة "+(i+1));
+      pdf.addPage();
+      pdf.addImage(canvas.toDataURL("image/jpeg",0.92),"JPEG",8,8,194,194*PRINT_PAGE_H/PRINT_SHEET_W);
+    }
+    const pdfBlob=pdf.output("blob");
+    if(!pdfBlob||!pdfBlob.size) throw new Error("تعذر إنشاء ملف PDF");
+    return pdfBlob;
+  }finally{
+    try{ removePrintSheet(); }catch(e){}
+  }
+}
+
+/* كاش للـPDF: عشان المشاركة تحصل في نفس لحظة اللمسة
+   (navigator.share بيرفض لو اللمسة خلصت — NotAllowedError). */
+var _pdfCache={sig:"",blob:null,inflightSig:"",inflight:null};
+function invoicePdfSignature(){
+  var html="";
+  try{ html=_invoiceSheetHtml(); }catch(e){ html=JSON.stringify(items); }
+  var h=5381;
+  for(var i=0;i<html.length;i++){ h=((h<<5)+h+html.charCodeAt(i))|0; }
+  return html.length+":"+h;
+}
+async function getInvoicePdfBlob(){
+  var sig=invoicePdfSignature();
+  if(_pdfCache.blob&&_pdfCache.sig===sig) return _pdfCache.blob;
+  if(_pdfCache.inflight&&_pdfCache.inflightSig===sig) return _pdfCache.inflight;
+  var p=buildInvoicePdfBlob().then(function(b){
+    _pdfCache={sig:sig,blob:b,inflightSig:"",inflight:null};
+    return b;
+  },function(e){
+    _pdfCache={sig:"",blob:null,inflightSig:"",inflight:null};
+    throw e;
+  });
+  _pdfCache.inflightSig=sig;_pdfCache.inflight=p;
+  return p;
+}
+
+/* تسخين هادي في الخلفية بعد أي تعديل، عشان أول ضغطة على الزرار تلاقي الملف جاهز */
+var _pdfWarmTimer=null,_pdfWarming=false;
+function scheduleInvoicePdfWarm(){
+  try{
+    if(isNativeAndroidApp()) return;
+    if(!items.some(function(i){return i.code;})) return;
+    if(_pdfWarmTimer) clearTimeout(_pdfWarmTimer);
+    _pdfWarmTimer=setTimeout(function(){
+      _pdfWarmTimer=null;
+      if(_pdfWarming) return;
+      if(document.visibilityState&&document.visibilityState!=="visible") return;
+      _pdfWarming=true;
+      getInvoicePdfBlob().catch(function(e){console.warn("pdf warm:",e);}).then(function(){_pdfWarming=false;});
+    },2500);
+  }catch(e){}
+}
+
+function invoiceShareText(){
+  var client="";
+  try{ client=(document.getElementById("clientName").value||"").trim(); }catch(e){}
+  return "فاتورة الأصيل رقم "+invoiceNumber+(client?" — العميل: "+client:"");
+}
+
+/* مشاركة جوه تطبيق أندرويد: Share plugin + Filesystem (بدون متصفح) */
+async function sharePdfInAndroidApp(){
+  var blob=await getInvoicePdfBlob();
+  var filename=getInvoiceFileBaseName()+".pdf";
+  var base64=await blobToBase64(blob);
+  var fs=getCapPlugin("Filesystem");
+  if(!fs||!fs.writeFile) throw new Error("إضافة ملفات Android غير متاحة في هذه النسخة");
+  var saved=await fs.writeFile({
+    path:"الأصيل/"+filename,
+    data:base64,
+    directory:"DOCUMENTS",
+    recursive:true
+  });
+  var share=getCapPlugin("Share");
+  if(!share||!share.share) throw new Error("إضافة المشاركة غير متاحة في هذه النسخة");
+  await share.share({
+    title:"فاتورة الأصيل",
+    text:invoiceShareText(),
+    files:[saved.uri],
+    dialogTitle:"مشاركة الفاتورة"
+  });
+  clearDraft();
+}
+
+/* الزرار: واتساب بالـPDF — مشاركة أصلية، ولو مش متاحة تنزيل + رسالة واضحة */
+async function shareInvoiceWhatsApp(){
+  if(items.filter(function(i){return i.code;}).length===0){
+    alert("أضف صنف واحد على الأقل قبل الإرسال");
+    return;
+  }
+  var btn=document.getElementById("btnSharePdf");
+  var oldLabel=btn?btn.textContent:"";
+  function setBusy(on){
+    if(!btn) return;
+    btn.disabled=!!on;
+    btn.textContent=on?"⏳ بيتجهز…":oldLabel;
+  }
+
+  if(isNativeAndroidApp()){
+    setBusy(true);
+    try{
+      await sharePdfInAndroidApp();
+      showToast("اختار واتساب من قائمة المشاركة — الفاتورة هتتبعت كملف PDF.",8000,"ok");
+    }catch(err){
+      console.error("shareInvoiceWhatsApp(native):",err);
+      if(err&&/cancel|abort/i.test(String(err.message||err))) return;
+      alert("تعذر فتح مشاركة أندرويد: "+(err&&err.message?err.message:"خطأ غير معروف"));
+    }finally{
+      setBusy(false);
+    }
+    return;
+  }
+
+  setBusy(true);
+  var blob;
+  try{
+    blob=await getInvoicePdfBlob();
+  }catch(err){
+    setBusy(false);
+    console.error("shareInvoiceWhatsApp(build):",err);
+    alert("تعذر إنشاء ملف PDF. تأكد من وجود اتصال بالإنترنت لأول مرة ثم حاول مرة أخرى.");
+    return;
+  }
+  setBusy(false);
+
+  var filename=getInvoiceFileBaseName()+".pdf";
+  var file;
+  try{ file=new File([blob],filename,{type:"application/pdf"}); }
+  catch(e){ file=null; }
+
+  var canShareFiles=false;
+  try{
+    canShareFiles=!!(file&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}));
+  }catch(e){ canShareFiles=false; }
+
+  if(canShareFiles){
+    try{
+      await navigator.share({files:[file],title:"فاتورة الأصيل - "+invoiceNumber,text:invoiceShareText()});
+      showToast("اختار واتساب من قائمة المشاركة — الفاتورة هتتبعت كملف PDF.",8000,"ok");
+      return;
+    }catch(err){
+      if(err&&err.name==="AbortError") return;
+      /* اللمسة خلصت أثناء بناء الملف: الملف بقى جاهز في الكاش،
+         فبنعرض زرار تاني يشارك فورًا في نفس لحظة الضغط. */
+      if(err&&err.name==="NotAllowedError"){
+        showToast("الملف جاهز. اضغط «مشاركة» تاني عشان قائمة المشاركة تفتح.", 12000, "info", {
+          label:"مشاركة",
+          fn:function(){
+            try{
+              navigator.share({files:[file],title:"فاتورة الأصيل - "+invoiceNumber,text:invoiceShareText()})
+                .catch(function(e2){ if(e2&&e2.name!=="AbortError") downloadBlobFile(blob,filename); });
+            }catch(e2){ downloadBlobFile(blob,filename); }
+          }
+        });
+        return;
+      }
+      console.warn("navigator.share failed:",err);
+    }
+  }
+
+  downloadBlobFile(blob,filename);
+  showToast("متصفحك مش بيدعم مشاركة الملفات. الملف اتنزل في التنزيلات — ابعته من واتساب: 📎 ← مستند.",12000,"info");
 }
 
 /*
@@ -3795,7 +4100,12 @@ async function loadOrders(){
     renderOrders();
   }catch(err){
     console.error("loadOrders:",err);
-    list.innerHTML='<div class="history-empty">تعذر تحميل الطلبات. تأكد من اتصال Supabase.</div>';
+    /* رسالة الخطأ الحقيقية بدل النص العام — عشان التشخيص من التليفون نفسه */
+    var code=(err&&(err.code||err.status))||"";
+    var msg=(err&&(err.message||err.error_description||err.details))||String(err||"");
+    list.innerHTML='<div class="history-empty">تعذر تحميل الطلبات.'+
+      '<div style="margin-top:8px;font-size:11.5px;color:#b3452f;direction:ltr;word-break:break-word">'+
+      escapeHtml((code?("["+code+"] "):"")+msg)+'</div>'+emptyAccountNote()+'</div>';
   }
 }
 
@@ -4491,8 +4801,16 @@ async function init(){
   await loadProductsFromSupabase();
   renderItems();
   renderInvoice();
+  /* لو فيه مسودة من مرة سابقة، رجّعها بدل ما يبدأ فاضي */
+  try{
+    if(restoreDraft()){
+      showToast("رجّعنا الفاتورة اللي كانت مفتوحة قبل كده — كمّل عليها.","info",7000);
+    }
+  }catch(e){ console.warn("restoreDraft:",e); }
 
   try{ await loadClients(); }catch(e){ console.warn("loadClients:",e); }
+  /* تسخين PDF في الخلفية عشان زرار المشاركة يبقى جاهز من أول ضغطة */
+  setTimeout(function(){try{scheduleInvoicePdfWarm();}catch(e){}},2500);
   updateHistoryCurrent();
   renderBackupStatus();
   setupOrdersRealtime();
