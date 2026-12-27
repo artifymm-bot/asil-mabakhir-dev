@@ -13,6 +13,22 @@ const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const serviceAccountRaw = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON");
 
 const supabase = createClient(supabaseUrl, serviceRoleKey);
+const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+
+// طلب الـpreflight من المتصفح أو من الويب-فيو بتاع الأبلكيشن لازم يتـرد عليه
+// بكود 200 ومعاه هيدرات CORS، وإلا الـPOST نفسه بيتمنع قبل ما يوصل.
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS, "Content-Type": "application/json" },
+  });
+}
 
 function base64Url(input: Uint8Array | string) {
   const bytes = typeof input === "string" ? new TextEncoder().encode(input) : input;
@@ -115,9 +131,24 @@ async function sendFcmMessage(
 }
 
 Deno.serve(async (req) => {
-  if (req.method !== "POST") {
-    return new Response("Method Not Allowed", { status: 405 });
-  }
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
+
+  // مين اللي بيطلب؟ لازم حساب داخل فعلًا — مش أي حد معاه المفتاح العام.
+  const bearer = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  if (!bearer) return json({ ok: false, error: "not_authenticated" }, 401);
+  const asCaller = createClient(supabaseUrl, ANON_KEY, {
+    global: { headers: { Authorization: `Bearer ${bearer}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: userData, error: userError } = await asCaller.auth.getUser();
+  if (userError || !userData?.user?.id) return json({ ok: false, error: "not_authenticated" }, 401);
+  const { data: roleRow } = await supabase
+    .from("app_roles")
+    .select("role")
+    .eq("user_id", userData.user.id)
+    .maybeSingle();
+  const callerRole = String(roleRow?.role || "");
 
   try {
     if (!serviceAccountRaw) {
@@ -130,7 +161,16 @@ Deno.serve(async (req) => {
     const orderNumber = String(payload.order_number || "");
 
     if (!orderId || !["new", "completed"].includes(event)) {
-      return Response.json({ error: "order_id and event(new|completed) are required" }, { status: 400 });
+      return json({ ok: false, error: "order_id and event(new|completed) are required" }, 400);
+    }
+
+    // "طلبية جديدة" بتبعت للمحضّر — المدير بس اللي يبعتها.
+    // "تم التحضير" بتبعت للمدير — المدير أو المحضّر.
+    if (event === "new" && callerRole !== "manager") {
+      return json({ ok: false, error: "not_manager" }, 403);
+    }
+    if (event === "completed" && callerRole !== "manager" && callerRole !== "preparer") {
+      return json({ ok: false, error: "forbidden" }, 403);
     }
 
     const serviceAccount = JSON.parse(serviceAccountRaw) as FcmServiceAccount;
@@ -180,7 +220,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    return Response.json({
+    return json({
       ok: true,
       event,
       target_role: targetRole,
@@ -189,9 +229,9 @@ Deno.serve(async (req) => {
     });
   } catch (error) {
     console.error("send-order-push:", error);
-    return Response.json(
+    return json(
       { ok: false, error: error instanceof Error ? error.message : String(error) },
-      { status: 500 }
+      500
     );
   }
 });
