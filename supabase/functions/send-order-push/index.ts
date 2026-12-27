@@ -195,6 +195,7 @@ Deno.serve(async (req) => {
 
     const accessToken = await createGoogleAccessToken(serviceAccount);
     const results = [];
+    const disabled: Array<Record<string, unknown>> = [];
 
     for (const device of devices || []) {
       const result = await sendFcmMessage(
@@ -214,9 +215,22 @@ Deno.serve(async (req) => {
       results.push({ id: device.id, status: result.status, ok: result.ok });
 
       // FCM returns 404/410 for stale/unregistered tokens in common cases.
-      // Disable those rows so future sends stay clean.
-      if (result.status === 404 || result.status === 410) {
-        await supabase.from("push_devices").update({ active: false }).eq("id", device.id);
+      // التوكن الميت: FCM بيرجع 404/410 أو رسالة UNREGISTERED.
+      // بنوقفه وبنبص على نتيجة الكتابة نفسها بدل ما نبلع الخطأ — قبل كده
+      // الإيقاف ماكانش بيحصل وأثره كان بيضيع بصمت.
+      const deadToken = result.status === 404 || result.status === 410 ||
+        /UNREGISTERED/i.test(String(result.text || ""));
+      if (deadToken) {
+        const { error: disableError } = await supabase
+          .from("push_devices")
+          .update({ active: false })
+          .eq("id", device.id);
+        if (disableError) {
+          console.error("push_devices disable failed:", device.id, disableError.message);
+          disabled.push({ id: device.id, ok: false, error: disableError.message });
+        } else {
+          disabled.push({ id: device.id, ok: true });
+        }
       }
     }
 
@@ -225,7 +239,8 @@ Deno.serve(async (req) => {
       event,
       target_role: targetRole,
       devices: results.length,
-      results
+      results,
+      disabled
     });
   } catch (error) {
     console.error("send-order-push:", error);
