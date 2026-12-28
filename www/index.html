@@ -2631,6 +2631,8 @@ async function loadPreparerCatalogImages(){
       }
     });
     console.log("preparer catalog synced:",(r.data||[]).length);
+    /* الصور بتوصل بعد رسم الطلبات — نعيد الرسم عشان ماتفضلش مربعات فاضية */
+    try{ if(typeof renderOrders==="function" && document.getElementById("ordersCard")?.style.display!=="none") renderOrders(); }catch(e){ console.warn("orders rerender:",e); }
   }catch(err){ console.warn("loadPreparerCatalogImages:",err); }
 }
 async function loadProductsFromSupabase(){
@@ -2687,6 +2689,7 @@ async function loadProductsFromSupabase(){
     });
 
     console.log("Supabase products synced:",remoteRows.length);
+    try{ if(typeof renderOrders==="function" && document.getElementById("ordersCard")?.style.display!=="none") renderOrders(); }catch(e){ console.warn("orders rerender:",e); }
   }catch(err){
     console.error("loadProductsFromSupabase:",err);
     SUPABASE_PRODUCT_IMAGES={};
@@ -3176,7 +3179,7 @@ function itemCardHTML(item){
        ondragend="endItemDrag(event)">
     <div class="item-card-head">
       <div style="display:flex;align-items:center;gap:9px;">
-        ${productImageFor(item.code, item.image) ? '<img class="item-product-image" src="' + escapeHtml(productImageFor(item.code, item.image)) + '" alt="">' : '<div class="item-product-image-empty">📦</div>'}
+        ${productImageFor(item.code, item.image) ? '<img class="item-product-image" src="' + escapeHtml(productImageFor(item.code, item.image)) + '" alt="" onerror="prepImageFallback(this,&quot;item-product-image-empty&quot;)">' : '<div class="item-product-image-empty">📦</div>'}
         <span class="item-code-badge">${item.code || "—"}</span>
       </div>
       <div class="item-order-actions">
@@ -4301,8 +4304,24 @@ async function updateOrderItemNote(itemId, value){
 }
 
 function getPrepProductImage(code, productId){
-  const p=getProductsAll().find(x=>(productId && x.id===productId)||x.code===code);
-  return p?.image_url||p?.image||"";
+  /* الصورة بتيجي من الصنف نفسه، ولو مش موجود في قائمة الأصناف المدمجة
+     بنرجع لخريطة صور الكتالوج (preparer_catalog) — عند المحضّر الأصناف
+     اللي اتضافت مركزيًا مش موجودة في القائمة المدمجة، وكانت بتطلع من غير صورة. */
+  const c=String(code||"").trim();
+  const p=getProductsAll().find(x=>(productId && x.id===productId)||String(x.code||"").trim()===c);
+  const src=(p && (p.image_url||p.image)) || SUPABASE_PRODUCT_IMAGES[c] || "";
+  return resolveProductImage(src);
+}
+/* لو الصورة فشلت في التحميل (٤٠٤ أو الشبكة قطعت) بنحط البديل بدل مربع مكسور */
+function prepImageFallback(el, cls){
+  try{
+    if(!el||!el.parentNode) return;
+    const box=document.createElement("div");
+    box.className=cls||"order-item-image-empty";
+    box.textContent="📦";
+    box.title="الصورة مش متاحة";
+    el.parentNode.replaceChild(box,el);
+  }catch(e){ console.warn("prepImageFallback:",e); }
 }
 
 /* ===== إشعار المحضر: تعديل على الفاتورة — يفضل ظاهر لحد ما يتعلّم إنه شافه ===== */
@@ -4356,7 +4375,7 @@ function renderOrders(){
     const itemsHtml=sorted.map(i=>{
       const img=getPrepProductImage(i.code,i.product_id);
       const imageHtml=img
-        ? '<img class="order-item-image" src="'+escapeHtml(img)+'" alt="" loading="lazy">'
+        ? '<img class="order-item-image" src="'+escapeHtml(img)+'" alt="" loading="lazy" onerror="prepImageFallback(this)">'
         : '<div class="order-item-image-empty">📦</div>';
       const checked=!!i.prepared;
       const noteValue=escapeHtml(i.notes||"");
