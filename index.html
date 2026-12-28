@@ -2308,8 +2308,11 @@ async function fetchLastInvoiceNumber(){
 }
 async function suggestNextInvoiceNumber(){
   const last = await fetchLastInvoiceNumber();
-  if(last===null||last===undefined) return String(Date.now()).slice(-6).padStart(6,"0");
-  return nextNumberAfter(last) || String(Date.now()).slice(-6).padStart(6,"0");
+  const cur = isValidInvoiceNumberShape(invoiceNumber) ? Number(String(invoiceNumber).trim()) : null;
+  let base = last;
+  if(cur!==null && (base===null||base===undefined||cur>base)) base = cur;
+  if(base===null||base===undefined) return String(Date.now()).slice(-6).padStart(6,"0");
+  return nextNumberAfter(base) || String(Date.now()).slice(-6).padStart(6,"0");
 }
 async function invoiceNumberExists(no){
   const num = String(no||"").trim();
