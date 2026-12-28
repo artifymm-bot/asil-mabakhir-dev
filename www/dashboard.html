@@ -623,7 +623,7 @@ async function loadProducts(){
           '<label class="prod-imgbtn">📷<input type="file" accept="image/*" onchange="cardImage(\''+esc(p.id)+'\',this.files[0])"></label>'+
         '</div>'+
         '<div class="prod-body">'+
-          '<div class="prod-code">'+esc(p.code)+'</div>'+
+          '<div class="prod-line"><span>الكود</span><input class="prod-code-input" value="'+esc(p.code)+'" placeholder="كود الصنف" title="تقدر تعدّل الكود — الفواتير القديمة بتفضل زي ما هي"></div>'+
           '<input class="prod-name" value="'+esc(p.name)+'" placeholder="اسم الصنف">'+
           '<div class="prod-line"><span>السعر</span><input class="prod-price" type="number" min="0" step="0.01" value="'+Number(p.price||0)+'"></div>'+
           '<select class="prod-cat">'+catOptions(p.category_id)+'</select>'+
@@ -643,16 +643,32 @@ async function loadProducts(){
 function cardEl(id){ return document.querySelector('.prod-card[data-id="'+id+'"]'); }
 async function saveCard(id){
   var el=cardEl(id); if(!el) return;
+  var codeEl=el.querySelector(".prod-code-input");
+  var code=codeEl?(codeEl.value||"").trim():"";
   var name=(el.querySelector(".prod-name").value||"").trim();
   var price=Number(el.querySelector(".prod-price").value);
   var cat=el.querySelector(".prod-cat").value||null;
   var msg=document.getElementById("cm-"+id);
+  if(!code){ msg.textContent="اكتب كود الصنف."; msg.className="msg err"; return; }
   if(!name){ msg.textContent="اكتب اسم الصنف."; msg.className="msg err"; return; }
   if(!isFinite(price)||price<0){ msg.textContent="السعر مش صحيح."; msg.className="msg err"; return; }
+  var cur=productById(id);
+  var oldCode=cur?String(cur.code||""):"";
+  var upd={name:name,price:price,category_id:cat};
+  if(code!==oldCode){
+    msg.textContent="جارٍ التحقق من الكود..."; msg.className="msg";
+    var dup=await sb.from("products").select("id,code").eq("code",code).limit(1);
+    if(dup.error){ msg.textContent="تعذر التحقق من الكود: "+(dup.error.message||dup.error); msg.className="msg err"; return; }
+    if((dup.data||[]).filter(function(x){return String(x.id)!==String(id);}).length){
+      msg.textContent="الكود «"+code+"» مستخدم في صنف تاني — اختار كود مختلف."; msg.className="msg err"; return;
+    }
+    upd.code=code;
+  }
   msg.textContent="جارٍ الحفظ..."; msg.className="msg";
-  var r=await sb.from("products").update({name:name,price:price,category_id:cat}).eq("id",id);
+  var r=await sb.from("products").update(upd).eq("id",id).select("id,code");
   if(r.error){ msg.textContent="تعذر الحفظ: "+(r.error.message||r.error); msg.className="msg err"; return; }
-  toast("تم حفظ الصنف.","ok");
+  if(!(r.data&&r.data.length)){ msg.textContent="ماحصلش حفظ على السيرفر — جرّب تاني."; msg.className="msg err"; return; }
+  toast(code!==oldCode?("اتغيّر الكود من "+oldCode+" لـ "+code+" — الفواتير القديمة زي ما هي."):"تم حفظ الصنف.","ok");
   await loadProducts();
 }
 async function toggleFreeze(id,frozen){
