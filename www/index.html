@@ -4212,10 +4212,19 @@ async function createOrderFromCurrentInvoice(){
   }catch(err){console.error("createOrderFromCurrentInvoice:",err);alert("تعذر إرسال الفاتورة للتحضير.");}
 }
 
-async function loadOrders(){
+async function loadOrders(opts){
+  opts=opts||{};
   const list=document.getElementById("ordersList");
   if(!list) return;
-  list.innerHTML='<div class="history-loading">جارٍ تحميل الطلبات...</div>';
+  /* تحديث في الخلفية (كل دقيقة للمحضّر أو لحظيًا عند المدير):
+     ماتلمسش الشاشة لو فيه حقل مفتوح بيتكتب فيه، وماتشيلش القايمة
+     وتعيد بناءها من الصفر — ده اللي كان بيبان كأن التطبيق حدّث نفسه. */
+  if(opts.background){
+    const ae=document.activeElement;
+    if(ae&&list.contains(ae)&&(ae.tagName==="INPUT"||ae.tagName==="TEXTAREA")&&String(ae.value||"").trim()) return;
+  }
+  const keepScroll=window.scrollY||0;
+  if(!opts.background) list.innerHTML='<div class="history-loading">جارٍ تحميل الطلبات...</div>';
   try{
     const prepView=isPreparer();
     const r=await supabaseClient.from(prepView?"preparer_orders":"orders")
@@ -4267,6 +4276,8 @@ async function loadOrders(){
     const actRows=prepView?[]:await fetchActivityFor("order_id",ids);
     ordersCache=orderRows.map(o=>({...o,revision:revRows.find(r=>r.id===o.revision_id)||null,order_items:itemRows.filter(i=>i.order_id===o.id),activity:actRows.filter(a=>a.order_id===o.id)}));
     renderOrders();
+    /* التحديث في الخلفية مايخليش الصفحة تنط لفوق */
+    if(opts.background){ try{ window.scrollTo(0,keepScroll); }catch(e){} }
   }catch(err){
     console.error("loadOrders:",err);
     /* رسالة الخطأ الحقيقية بدل النص العام — عشان التشخيص من التليفون نفسه */
@@ -4551,13 +4562,13 @@ function setupOrdersRealtime(){
     window.__prepPollTimer=setInterval(function(){
       try{
         if(document.hidden) return;
-        if(document.body.classList.contains("preparer-mode")) loadOrders();
+        if(document.body.classList.contains("preparer-mode")) loadOrders({background:true});
       }catch(e){}
     },60000);
     return;
   }
   ordersRealtimeChannel=supabaseClient.channel("orders-live")
-    .on("postgres_changes",{event:"*",schema:"public",table:"orders"},async()=>{await loadOrders();refreshHistoryIfOpen();})
+    .on("postgres_changes",{event:"*",schema:"public",table:"orders"},async()=>{await loadOrders({background:true});refreshHistoryIfOpen();})
     .on("postgres_changes",{event:"*",schema:"public",table:"invoice_revisions"},async()=>{refreshHistoryIfOpen();})
     .subscribe(status=>console.log("orders realtime:",status));
 }
@@ -5258,9 +5269,18 @@ async function authBoot(){
   /* جلسة موجودة على الجهاز بس مش صالحة = كل قراءة ترجع فاضية في صمت.
      فبنتأكد من السيرفر، ولو مش صالحة بنخرج ونطلب دخول تاني. */
   if(session){
-    var okUser=false;
-    try{var uu=await cli.auth.getUser();okUser=!!(uu&&uu.data&&uu.data.user);}catch(e){okUser=false;}
-    if(!okUser){
+    var okUser=false, authErr=false;
+    try{
+      var uu=await cli.auth.getUser();
+      okUser=!!(uu&&uu.data&&uu.data.user);
+      if(!okUser){
+        var st=uu&&uu.error&&(uu.error.status||uu.error.code);
+        authErr=(st===401||st===403||/invalid|expired|jwt|token/i.test(String((uu&&uu.error&&uu.error.message)||"")));
+      }
+    }catch(e){ console.warn("getUser:",e); authErr=false; }
+    /* بنخرج بس لو السيرفر قال إن التوكن نفسه باطل.
+       فشل شبكة عادي ماينفعش يطرد المستخدم برّه ويرجّعه شاشة الدخول. */
+    if(!okUser&&authErr){
       try{await cli.auth.signOut();}catch(e){}
       session=null;
     }
