@@ -107,6 +107,36 @@
     color: var(--navy);
     font-size: 14.5px;
   }
+  .invoice-no-row{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .invoice-no-row .readonly-badge{ flex:0 0 auto; }
+  .new-invoice-btn{
+    border:1px solid var(--navy);
+    background:#fff;
+    color:var(--navy);
+    font-family:inherit;
+    font-size:13px;
+    font-weight:800;
+    padding:8px 11px;
+    border-radius:9px;
+    cursor:pointer;
+    white-space:nowrap;
+  }
+  .new-invoice-btn:hover{ background:var(--navy); color:#fff; }
+  .ui-prompt-input{
+    width:100%;
+    margin-top:10px;
+    padding:12px;
+    border:1px solid var(--border);
+    border-radius:11px;
+    font-family:inherit;
+    font-size:17px;
+    font-weight:800;
+    letter-spacing:1px;
+    text-align:center;
+    color:var(--navy);
+    background:#fff;
+  }
+  .ui-prompt-input:focus{ outline:none; border-color:var(--orange); }
   .field textarea{ resize: vertical; min-height: 64px; font-family:inherit; }
   .notes-field{ grid-column: 1 / -1; }
   .item-notes-field textarea{
@@ -934,7 +964,10 @@ body.preparer-mode .prep-role-switch{display:inline-block}
       </div>
       <div class="field">
         <label>رقم الفاتورة</label>
-        <div class="readonly-badge" id="invoiceNoDisplay">—</div>
+        <div class="invoice-no-row">
+          <div class="readonly-badge" id="invoiceNoDisplay">—</div>
+          <button type="button" class="new-invoice-btn" id="newInvoiceBtn" onclick="startNewInvoiceWithNumber()">＋ فاتورة جديدة</button>
+        </div>
       </div>
       <div class="field">
         <label>التاريخ</label>
@@ -1652,12 +1685,38 @@ function uiConfirm(opts){
     setTimeout(function(){try{ok.focus();}catch(e){}},60);
   });
 }
+/* حوار إدخال نص داخل الشاشة (بدل prompt) */
+var UI_PROMPT_RESOLVE=null;
+function uiPrompt(opts){
+  opts=opts||{};
+  return new Promise(function(resolve){
+    const el=document.getElementById("uiPrompt");
+    if(!el){resolve(null);return;}
+    document.getElementById("uiPromptTitle").textContent=opts.title||"";
+    document.getElementById("uiPromptBody").textContent=opts.message||"";
+    const inp=document.getElementById("uiPromptInput");
+    inp.value=opts.value||"";
+    inp.placeholder=opts.placeholder||"";
+    document.getElementById("uiPromptOk").textContent=opts.okText||"تمام";
+    UI_PROMPT_RESOLVE=resolve;
+    el.classList.add("open");el.setAttribute("aria-hidden","false");
+    setTimeout(function(){try{inp.focus();inp.select();}catch(e){}},60);
+  });
+}
+function uiPromptAnswer(v){
+  const el=document.getElementById("uiPrompt");
+  if(el){el.classList.remove("open");el.setAttribute("aria-hidden","true");}
+  const r=UI_PROMPT_RESOLVE;UI_PROMPT_RESOLVE=null;if(r)r(v);
+}
 function uiDialogAnswer(v){
   const el=document.getElementById("uiDialog");
   if(el){el.classList.remove("open");el.setAttribute("aria-hidden","true");}
   const r=UI_DIALOG_RESOLVE;UI_DIALOG_RESOLVE=null;if(r)r(!!v);
 }
-document.addEventListener("keydown",function(e){if(e.key==="Escape"&&document.getElementById("uiDialog")?.classList.contains("open"))uiDialogAnswer(false);});
+document.addEventListener("keydown",function(e){
+  if(e.key==="Escape"&&document.getElementById("uiDialog")?.classList.contains("open"))uiDialogAnswer(false);
+  if(e.key==="Escape"&&document.getElementById("uiPrompt")?.classList.contains("open"))uiPromptAnswer(null);
+});
 
 /* تواريخ وأرقام بأرقام إنجليزية (لاتينية) في كل الشاشات */
 function pad2(n){return (n<10?"0":"")+n;}
@@ -2222,6 +2281,82 @@ function startNewInvoice(scroll=true){
   if(histCard) histCard.style.display="none";
   if(!document.getElementById("shippingScreen")?.classList.contains("open")) document.body.style.overflow="";
   if(scroll) window.scrollTo({top:0,behavior:"smooth"});
+}
+
+/* =========================================================
+   فاتورة جديدة برقم جديد من فوق (جنب رقم الفاتورة)
+   ========================================================= */
+function isValidInvoiceNumberShape(no){ return /^\d{1,6}$/.test(String(no||"").trim()); }
+function nextNumberAfter(value){
+  const n = Number(String(value||"").replace(/\D/g,""));
+  if(!isFinite(n)) return null;
+  const nxt = (Math.floor(n) + 1) % 1000000;
+  return String(nxt).padStart(6,"0");
+}
+async function fetchLastInvoiceNumber(){
+  try{
+    const r = await supabaseClient.from("invoices").select("invoice_number,created_at").order("created_at",{ascending:false}).limit(200);
+    if(!r.error){
+      const nums = (r.data||[]).map(x=>String(x.invoice_number||"")).filter(isValidInvoiceNumberShape).map(Number);
+      if(nums.length) return Math.max.apply(null,nums);
+    }
+  }catch(e){ console.warn("fetchLastInvoiceNumber:",e); }
+  const local = (window.__invoiceHistory||[]).map(x=>String(x.invoice_number||"")).filter(isValidInvoiceNumberShape).map(Number);
+  if(local.length) return Math.max.apply(null,local);
+  if(isValidInvoiceNumberShape(invoiceNumber)) return Number(invoiceNumber);
+  return null;
+}
+async function suggestNextInvoiceNumber(){
+  const last = await fetchLastInvoiceNumber();
+  if(last===null||last===undefined) return String(Date.now()).slice(-6).padStart(6,"0");
+  return nextNumberAfter(last) || String(Date.now()).slice(-6).padStart(6,"0");
+}
+async function invoiceNumberExists(no){
+  const num = String(no||"").trim();
+  if(!num) return false;
+  if((window.__invoiceHistory||[]).some(x=>String(x.invoice_number||"")===num)) return true;
+  try{
+    const r = await supabaseClient.from("invoices").select("id").eq("invoice_number",num).limit(1);
+    if(r.error) throw r.error;
+    if((r.data||[]).length) return true;
+  }catch(e){ console.warn("invoiceNumberExists:",e); }
+  return false;
+}
+async function startNewInvoiceWithNumber(){
+  /* لو فيه شغل لسه ما اتحفظش، بنسأله الأول عشان مايضيعش */
+  if((items||[]).length){
+    const okNew = await uiConfirm({
+      title:"فاتورة جديدة",
+      message:"في أصناف على الشاشة دلوقتي.\nالفاتورة المحفوظة بتفضل في «الفواتير» زي ما هي، بس الأصناف اللي لسه ما اتحفظتش هتتمسح.\nنبدأ فاتورة جديدة؟",
+      okText:"ابدأ فاتورة جديدة",
+      cancelText:"خلاص، كمّل",
+      danger:false
+    });
+    if(!okNew) return;
+  }
+  const suggestion = await suggestNextInvoiceNumber();
+  const answer = await uiPrompt({
+    title:"رقم الفاتورة الجديدة",
+    message:"اكتب رقم الفاتورة الجديدة، وهتبدأ فاتورة فاضية.\nالرقم المقترح: "+suggestion,
+    value: suggestion,
+    placeholder: suggestion,
+    okText:"ابدأ الفاتورة"
+  });
+  if(answer===null) return;
+  const num = String(answer||"").trim();
+  if(!num){ appAlert("اكتب رقم الفاتورة الأول.","err"); return; }
+  if(!isValidInvoiceNumberShape(num)){ appAlert("رقم الفاتورة لازم يكون أرقام بس (٦ أرقام أو أقل).","err"); return; }
+  if(await invoiceNumberExists(num)){
+    appAlert("رقم الفاتورة "+num+" موجود بالفعل — اختار رقم تاني.","err");
+    return;
+  }
+  startNewInvoice(false);
+  invoiceNumber = num;
+  const noEl = document.getElementById("invoiceNoDisplay"); if(noEl) noEl.textContent = invoiceNumber;
+  clearDraft();
+  setSaveState("");
+  showToast("بدأت فاتورة جديدة رقم "+invoiceNumber+" — الشاشة فاضية.","ok");
+  try{ window.scrollTo({top:0,behavior:"smooth"}); }catch(e){}
 }
 
 async function saveInvoiceManually(){
@@ -5109,6 +5244,17 @@ async function authBoot(){
 
 document.addEventListener("DOMContentLoaded", authBoot);
 </script>
+<div id="uiPrompt" class="ui-dialog" aria-hidden="true">
+  <div class="ui-dialog-card" role="dialog" aria-modal="true" aria-labelledby="uiPromptTitle">
+    <div class="ui-dialog-title" id="uiPromptTitle">فاتورة جديدة</div>
+    <div class="ui-dialog-body" id="uiPromptBody"></div>
+    <input id="uiPromptInput" class="ui-prompt-input" type="text" inputmode="numeric" autocomplete="off">
+    <div class="ui-dialog-actions">
+      <button type="button" class="ui-dialog-cancel" onclick="uiPromptAnswer(null)">إلغاء</button>
+      <button type="button" class="ui-dialog-ok" id="uiPromptOk" onclick="uiPromptAnswer(document.getElementById('uiPromptInput').value)">ابدأ</button>
+    </div>
+  </div>
+</div>
 <div id="uiDialog" class="ui-dialog" aria-hidden="true">
   <div class="ui-dialog-card" role="dialog" aria-modal="true" aria-labelledby="uiDialogTitle">
     <div class="ui-dialog-title" id="uiDialogTitle">تأكيد</div>
