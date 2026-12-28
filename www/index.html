@@ -2102,8 +2102,10 @@ async function openInvoiceFromHistory(id){
     document.getElementById("discountPercent").value=discountPercent;
     nextId=1;
     items=(ir.data||[]).map(row=>{
-      const p=getProductsAll().find(x=>x.code===row.code);
-      return {id:nextId++,code:row.code||"",name:row.name||"",qty:Number(row.quantity)||0,price:Number(row.price)||0,image:p?.image||"",notes:row.notes||""};
+      /* بنحفظ product_id مع البند: لو كود الصنف اتغيّر بعد كده، الصورة تفضل
+         بتاعة نفس الصنف بدل ما تختفي من الفواتير القديمة. */
+      const p=getProductsAll().find(x=>(row.product_id && String(x.id)===String(row.product_id))||String(x.code)===String(row.code));
+      return {id:nextId++,code:row.code||"",name:row.name||"",qty:Number(row.quantity)||0,price:Number(row.price)||0,image:p?.image||"",notes:row.notes||"",product_id:row.product_id||null};
     });
     currentRevision=await fetchLatestRevision(invoice.id);
     renderItems();
@@ -2570,11 +2572,14 @@ function resolveProductImage(src){
   return base+path;
 }
 /* صورة البند: اللي على البند الأولوية، وبعدها الكتالوج بالكود (بما فيهم الأصناف المجمّدة). */
-function productImageFor(code, fallback){
+function productImageFor(code, fallback, productId){
   var direct=resolveProductImage(fallback);
   if(direct) return direct;
-  var p=getProductsAll().find(function(x){return String(x.code)===String(code);});
-  if(!p) return "";
+  var all=getProductsAll();
+  var p=null;
+  if(productId) p=all.find(function(x){return String(x.id)===String(productId);});
+  if(!p) p=all.find(function(x){return String(x.code)===String(code);});
+  if(!p) return resolveProductImage(SUPABASE_PRODUCT_IMAGES[String(code==null?"":code).trim()]||"");
   return resolveProductImage(p.image||p.image_url||"");
 }
 function categoryNameFor(id){
@@ -3179,7 +3184,7 @@ function itemCardHTML(item){
        ondragend="endItemDrag(event)">
     <div class="item-card-head">
       <div style="display:flex;align-items:center;gap:9px;">
-        ${productImageFor(item.code, item.image) ? '<img class="item-product-image" src="' + escapeHtml(productImageFor(item.code, item.image)) + '" alt="" onerror="prepImageFallback(this,&quot;item-product-image-empty&quot;)">' : '<div class="item-product-image-empty">📦</div>'}
+        ${productImageFor(item.code, item.image, item.product_id) ? '<img class="item-product-image" src="' + escapeHtml(productImageFor(item.code, item.image, item.product_id)) + '" alt="" onerror="prepImageFallback(this,&quot;item-product-image-empty&quot;)">' : '<div class="item-product-image-empty">📦</div>'}
         <span class="item-code-badge">${item.code || "—"}</span>
       </div>
       <div class="item-order-actions">
@@ -3257,7 +3262,7 @@ function renderInvoice(){
     rowsWrap.innerHTML = rows.map((i, idx) => `
       <tr>
         <td>${idx + 1}</td>
-        <td>${productImageFor(i.code, i.image) ? '<img src="' + escapeHtml(productImageFor(i.code, i.image)) + '" style="width:42px;height:42px;object-fit:cover;border-radius:6px;background:#f3efe4" alt="">' : '—'}</td>
+        <td>${productImageFor(i.code, i.image, i.product_id) ? '<img src="' + escapeHtml(productImageFor(i.code, i.image, i.product_id)) + '" style="width:42px;height:42px;object-fit:cover;border-radius:6px;background:#f3efe4" alt="" onerror="prepImageFallback(this)">' : '—'}</td>
         <td>${i.code}</td>
         <td class="cell-name">${i.name}</td>
         <td>${i.qty}</td>
@@ -3355,7 +3360,7 @@ function _invoicePrintCss(){
 function _invoiceSheetHtml(){
   var d=_invData();
   var rows=d.rows.map(function(it,idx){
-    var imgSrc=productImageFor(it.code,it.image);
+    var imgSrc=productImageFor(it.code,it.image,it.product_id);
     var img=imgSrc?'<img class="thumb" src="'+_esc(imgSrc)+'" alt="">':'';
     var note=String(it.notes||"").trim();
     return '<tr><td class="c-idx">'+(idx+1)+'</td><td class="c-item"><div class="it">'+img+
@@ -4528,12 +4533,13 @@ async function deleteOrder(id){
     const snapshot={order:{...order,order_items:undefined,revision:undefined,activity:undefined},order_items:its};
     delete snapshot.order.order_items;delete snapshot.order.revision;delete snapshot.order.activity;
     const binned=await binAdd("order",snapshot,"سجل تحضير فاتورة "+(order.order_number||""),id);
-    const di=await supabaseClient.from("order_items").delete().eq("order_id",id);if(di.error)throw di.error;
-    const q=await supabaseClient.from("orders").delete().eq("id",id);if(q.error)throw q.error;
+    const di=await supabaseClient.from("order_items").delete().eq("order_id",id).select("id");if(di.error)throw di.error;
+    const q=await supabaseClient.from("orders").delete().eq("id",id).select("id");if(q.error)throw q.error;
+    if(!(q.data&&q.data.length)) throw writeBlockedError("order delete");
     logActivity({action:"order_deleted",order_id:id,order_number:order.order_number,invoice_id:order.invoice_id,details:binned?"":"(مقدرناش نحفظ نسخة في المحذوفات)"});
     await loadOrders();refreshHistoryIfOpen();
     showToast(binned?"اتحذف سجل التحضير — موجود في «المحذوفات» ٣٠ يوم لو حبيت ترجّعه.":"اتحذف سجل التحضير.","ok",7000);
-  }catch(err){console.error("deleteOrder:",err);appAlert("تعذر حذف سجل التحضير.","err");}
+  }catch(err){console.error("deleteOrder:",err);if(err&&err.code==="WRITE_BLOCKED") appAlert("مقدرتش أمسح سجل التحضير — السيرفر رفض الحذف. بلّغ المدير.","err");else appAlert("تعذر حذف سجل التحضير.","err");}
 }
 
 function setupOrdersRealtime(){

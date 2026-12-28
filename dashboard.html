@@ -682,7 +682,8 @@ function openProductForm(id){
   var p=id?productById(id):null;
   var isEdit=!!p;
   var body='<div class="form-grid">'+
-    '<div class="fld"><label>الكود</label><input id="pCode" value="'+esc(p?p.code:"")+'" '+(isEdit?"readonly":"")+' placeholder="مثال: 1-22"></div>'+
+    '<div class="fld"><label>الكود</label><input id="pCode" value="'+esc(p?p.code:"")+'" placeholder="مثال: 1-22">'+
+      (isEdit?'<div class="muted" style="margin-top:6px">تعديل الكود مبيأثرش على الفواتير القديمة — كل فاتورة محفوظة عندها الكود والاسم والسعر بتاعها وقت الحفظ.</div>':'')+'</div>'+
     '<div class="fld"><label>السعر ('+CURRENCY+')</label><input id="pPrice" type="number" step="0.01" min="0" value="'+(p?esc(p.price):"")+'"></div>'+
     '<div class="fld full"><label>الاسم</label><input id="pName" value="'+esc(p?p.name:"")+'" placeholder="اسم الصنف"></div>'+
     '<div class="fld full"><label>الصورة</label><input id="pImage" type="file" accept="image/*">'+
@@ -752,9 +753,18 @@ async function saveProduct(id){
     if(id){
       var upd={name:name,price:price};
       if(image_url) upd.image_url=image_url;
-      var r=await sb.from("products").update(upd).eq("id",id);
+      var cur=productById(id);
+      var oldCode=cur?String(cur.code||""):"";
+      if(code!==oldCode){
+        var dupC=await sb.from("products").select("id,code").eq("code",code).limit(1);
+        if(dupC.error) throw dupC.error;
+        if((dupC.data||[]).length){ bad("الكود «"+code+"» مستخدم في صنف تاني — اختار كود مختلف."); return; }
+        upd.code=code;
+      }
+      var r=await sb.from("products").update(upd).eq("id",id).select("id,code");
       if(r.error) throw r.error;
-      toast("تم حفظ التعديل.","ok");
+      if(!(r.data&&r.data.length)) throw new Error("السيرفر ماسجّلش التعديل");
+      toast(code!==oldCode?("اتغيّر الكود من "+oldCode+" لـ "+code+" — الفواتير القديمة زي ما هي."):"تم حفظ التعديل.","ok");
     }else{
       var dup=await sb.from("products").select("id").eq("code",code).limit(1);
       if(dup.error) throw dup.error;
