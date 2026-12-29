@@ -1162,7 +1162,11 @@ async function renderAccounts(){
 async function loadAccounts(){
   var box=document.getElementById("accTable");
   try{
-    var r=await sb.from("team_sessions").select("user_id,email,created_at,updated_at,last_sign_in_at,user_agent,ip,aal");
+    /* الحسابات بقت بتتقرأ من دالة team_accounts بدل الـview team_sessions:
+       الـview كان بيقرا من auth.users ومكشوف في مخطط public، وسوبابيز كانت
+       بتعمله flagged (auth_users_exposed). الدالة بتشيّك على دور المدير جواها
+       ومحدش غير authenticated يقدر يناديها. */
+    var r=await sb.rpc("team_accounts");
     if(r.error) throw r.error;
     var roles={};
     try{
