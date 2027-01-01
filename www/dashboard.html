@@ -148,7 +148,8 @@
   /* ---------- محرّر الفاتورة ---------- */
   .einv-grid{display:grid;grid-template-columns:1fr 1fr 120px;gap:10px;margin-bottom:12px}
   .einv-grid input{padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;font-family:inherit;width:100%}
-  .einv-row{display:grid;grid-template-columns:1.4fr .55fr .7fr 1.2fr 34px;gap:7px;align-items:center;margin-bottom:7px}
+  .einv-row{display:grid;grid-template-columns:1.25fr .5fr .65fr .6fr .75fr .5fr .9fr 34px;gap:6px;align-items:center;margin-bottom:7px}
+  .einv-row select{padding:7px 4px;border:1px solid var(--border);border-radius:8px;font-size:12px;font-family:inherit;width:100%}
   .einv-row input{padding:7px 8px;border:1px solid var(--border);border-radius:8px;font-size:12.5px;font-family:inherit;width:100%}
   .einv-row .x{border:0;background:#fbeae5;color:var(--danger);border-radius:8px;width:30px;height:30px;font-weight:800;cursor:pointer}
   .einv-add{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:10px}
@@ -445,7 +446,7 @@ async function openInvoice(id){
     if(h.error) throw h.error;
     var inv=h.data;
     if(!inv){ document.getElementById("modalBody").innerHTML='<div class="empty">الفاتورة مش موجودة.</div>'; return; }
-    var it=await sb.from("invoice_items").select("code,name,quantity,price,line_total,notes,sort_order").eq("invoice_id",id).order("sort_order",{ascending:true});
+    var it=await sb.from("invoice_items").select("code,name,quantity,price,line_total,notes,sort_order,unit,pieces_per_carton,discount_percent,quantity_pieces").eq("invoice_id",id).order("sort_order",{ascending:true});
     if(it.error) throw it.error;
     var items=it.data||[];
     var o=(inv.orders&&inv.orders[0])?inv.orders[0]:null;
@@ -456,10 +457,10 @@ async function openInvoice(id){
       '<div><div class="muted">الحالة</div>'+(o?('<span class="pill '+(o.status==="completed"?"ok":"wait")+'">'+esc(o.status==="completed"?"تم التحضير":o.status)+'</span>'):'<span class="pill off">بدون تحضير</span>')+'</div>'+
       '</div>'+
       (items.length?'<div class="table-wrap" style="max-height:44vh"><table><thead><tr><th>الكود</th><th>الصنف</th><th class="num">الكمية</th><th class="num">السعر</th><th class="num">الإجمالي</th></tr></thead><tbody>'+
-        items.map(function(x){ return '<tr><td class="muted">'+esc(x.code)+'</td><td>'+esc(x.name)+(x.notes?'<div class="muted">'+esc(x.notes)+'</div>':'')+'</td><td class="num">'+qty(x.quantity)+'</td><td class="num">'+money(x.price)+'</td><td class="num">'+money(x.line_total)+'</td></tr>'; }).join("")+
+        items.map(function(x){ var isC=String(x.unit||"")==="carton"; return '<tr><td class="muted">'+esc(x.code)+'</td><td>'+esc(x.name)+(x.notes?'<div class="muted">'+esc(x.notes)+'</div>':'')+'</td><td class="num">'+qty(x.quantity)+(isC?" كرتونة":"")+(isC&&num(x.quantity_pieces)>0?'<div class="muted">= '+qty(x.quantity_pieces)+' قطعة</div>':'')+'</td><td class="num">'+money(x.price)+'</td><td class="num">'+money(x.line_total)+(num(x.discount_percent)>0?'<div class="muted">خصم '+qty(x.discount_percent)+'%</div>':'')+'</td></tr>'; }).join("")+
         '</tbody></table></div>':'<div class="empty">مفيش بنود في الفاتورة.</div>')+
       '<div style="margin-top:12px;display:flex;gap:22px;flex-wrap:wrap;justify-content:flex-start;font-size:13px">'+
-      '<div>الإجمالي قبل الخصم: <b>'+money(inv.subtotal)+'</b></div>'+
+      '<div>الإجمالي قبل خصم الفاتورة: <b>'+money(inv.subtotal)+'</b></div>'+
       '<div>الخصم: <b>'+money(inv.discount_amount)+'</b>'+(num(inv.discount_percent)?' <span class="muted">('+qty(inv.discount_percent)+'%)</span>':'')+'</div>'+
       '<div>الصافي: <b style="color:var(--brown);font-size:15px">'+money(inv.total)+'</b></div></div>'+
       (inv.notes?'<div class="muted" style="margin-top:8px">ملاحظات: '+esc(inv.notes)+'</div>':'');
@@ -535,7 +536,7 @@ function drawClients(){
 /* ============ أصناف ============ */
 const PRD={page:0,size:25,q:"",count:0,rows:[],bin:[]};
 function prdQuery(){
-  var q=sb.from("products").select("id,code,name,price,image_url,updated_at,frozen,category_id",{count:"exact"});
+  var q=sb.from("products").select("id,code,name,price,image_url,updated_at,frozen,category_id,pieces_per_carton",{count:"exact"});
   if(PRD.q) q=q.or("code.ilike.%"+PRD.q+"%,name.ilike.%"+PRD.q+"%");
   return q.order("id",{ascending:false}).range(PRD.page*PRD.size,PRD.page*PRD.size+PRD.size-1);
 }
@@ -701,6 +702,8 @@ function openProductForm(id){
     '<div class="fld"><label>الكود</label><input id="pCode" value="'+esc(p?p.code:"")+'" placeholder="مثال: 1-22">'+
       (isEdit?'<div class="muted" style="margin-top:6px">تعديل الكود مبيأثرش على الفواتير القديمة — كل فاتورة محفوظة عندها الكود والاسم والسعر بتاعها وقت الحفظ.</div>':'')+'</div>'+
     '<div class="fld"><label>السعر ('+CURRENCY+')</label><input id="pPrice" type="number" step="0.01" min="0" value="'+(p?esc(p.price):"")+'"></div>'+
+    '<div class="fld"><label>القطع في الكرتونة</label><input id="pPpc" type="number" step="1" min="1" value="'+(p&&num(p.pieces_per_carton)>0?esc(p.pieces_per_carton):"")+'" placeholder="مثال: 12">'+
+      '<div class="muted" style="margin-top:6px">كم قطعة في الكرتونة الواحدة. بيتستخدم لما تحدد كمية الصنف بالكرتونة في الفاتورة.</div></div>'+
     '<div class="fld full"><label>الاسم</label><input id="pName" value="'+esc(p?p.name:"")+'" placeholder="اسم الصنف"></div>'+
     '<div class="fld full"><label>الصورة</label><input id="pImage" type="file" accept="image/*">'+
       '<div class="muted" style="margin-top:6px">سيبها فاضية لو مش عايز تغيّر الصورة.</div>'+
@@ -757,6 +760,9 @@ async function saveProduct(id){
   var code=(document.getElementById("pCode").value||"").trim();
   var name=(document.getElementById("pName").value||"").trim();
   var price=Number(document.getElementById("pPrice").value);
+  var ppcRaw=String((document.getElementById("pPpc")||{}).value||"").trim();
+  var ppc=ppcRaw===""?null:Math.floor(Number(ppcRaw));
+  if(ppcRaw!==""&&(!isFinite(ppc)||ppc<1)){ bad("عدد القطع في الكرتونة لازم يكون رقم ١ أو أكبر."); return; }
   var fileEl=document.getElementById("pImage");
   var file=fileEl&&fileEl.files?fileEl.files[0]:null;
   if(!code){ bad("اكتب كود الصنف."); return; }
@@ -767,7 +773,7 @@ async function saveProduct(id){
     var image_url=null;
     if(file){ msg.textContent="جارٍ رفع الصورة..."; image_url=await uploadImage(code,file); }
     if(id){
-      var upd={name:name,price:price};
+      var upd={name:name,price:price,pieces_per_carton:ppc};
       if(image_url) upd.image_url=image_url;
       var cur=productById(id);
       var oldCode=cur?String(cur.code||""):"";
@@ -785,7 +791,7 @@ async function saveProduct(id){
       var dup=await sb.from("products").select("id").eq("code",code).limit(1);
       if(dup.error) throw dup.error;
       if(dup.data&&dup.data.length){ bad("الكود ده موجود بالفعل."); return; }
-      var ins={code:code,name:name,price:price};
+      var ins={code:code,name:name,price:price,pieces_per_carton:ppc};
       var r2=await sb.from("products").insert(ins);
       if(r2.error) throw r2.error;
       if(image_url){
@@ -874,17 +880,29 @@ async function restoreProduct(binId){
    دلالات التطبيق: pending → sent. */
 const EINV={id:null,inv:null,rows:[],origItems:[],products:[],discount:0};
 function einvMoney(n){ return num(n).toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:2})+" "+CURRENCY; }
+function einvRowUnit(r){ return String((r&&r.unit)||"piece")==="carton"?"carton":"piece"; }
+function einvRowPieces(r){
+  var qty=num(r.qty);
+  if(einvRowUnit(r)!=="carton") return qty;
+  var ppc=Math.floor(num(r.pieces_per_carton));
+  return ppc>0?qty*ppc:qty;
+}
+function einvRowGross(r){ return einvRowPieces(r)*num(r.price); }
+function einvRowDiscPct(r){ return Math.max(0,Math.min(100,num(r.discount_percent))); }
+function einvRowDisc(r){ return Math.round(einvRowGross(r)*(einvRowDiscPct(r)/100)*100)/100; }
+function einvRowTotal(r){ return Math.round((einvRowGross(r)-einvRowDisc(r))*100)/100; }
 function einvCalc(){
-  var sub=0;
-  EINV.rows.forEach(function(r){ sub+=num(r.qty)*num(r.price); });
+  var gross=0, itemsDisc=0;
+  EINV.rows.forEach(function(r){ gross+=einvRowGross(r); itemsDisc+=einvRowDisc(r); });
+  var sub=Math.round((gross-itemsDisc)*100)/100;
   var pct=num(EINV.discount);
   var disc=Math.round(sub*(pct/100)*100)/100;
-  return {sub:Math.round(sub*100)/100,disc:disc,total:Math.round((sub-disc)*100)/100,pct:pct};
+  return {gross:Math.round(gross*100)/100,itemsDisc:Math.round(itemsDisc*100)/100,sub:sub,disc:disc,total:Math.round((sub-disc)*100)/100,pct:pct};
 }
 function einvSnapshot(inv,rows){
   return {
     invoice:{client_name:inv.client_name||"",client_phone:inv.client_phone||"",notes:inv.notes||"",discount_percent:num(inv.discount_percent),total:num(inv.total)},
-    items:(rows||[]).map(function(x,i){return {code:x.code||"",name:x.name||"",quantity:num(x.quantity),price:num(x.price),notes:x.notes||"",sort_order:i};})
+    items:(rows||[]).map(function(x,i){return {code:x.code||"",name:x.name||"",quantity:num(x.quantity),price:num(x.price),notes:x.notes||"",sort_order:i,unit:String(x.unit||"piece"),pieces_per_carton:num(x.pieces_per_carton),discount_percent:num(x.discount_percent)};})
   };
 }
 function einvDiff(prev,next){
@@ -902,6 +920,9 @@ function einvDiff(prev,next){
       if(num(o.price)!==num(n.price)) d.push("السعر");
       if(String(o.name)!==String(n.name)) d.push("الاسم");
       if(String(o.notes||"")!==String(n.notes||"")) d.push("الملاحظة");
+      if(String(o.unit||"piece")!==String(n.unit||"piece")) d.push("الوحدة");
+      if(num(o.pieces_per_carton)!==num(n.pieces_per_carton)) d.push("عدد القطع في الكرتونة");
+      if(num(o.discount_percent)!==num(n.discount_percent)) d.push("خصم الصنف");
       if(d.length) changes.push("تعديل "+n.name+" ("+n.code+"): "+d.join("، "));
     }
   });
@@ -922,7 +943,7 @@ async function editInvoice(id){
     var pr=await sb.from("products").select("id,code,name,price,frozen").order("code",{ascending:true}).limit(2000);
     EINV.id=id; EINV.inv=inv.data; EINV.origItems=its.data||[];
     EINV.products=(pr.error?[]:(pr.data||[])).filter(function(p){return !p.frozen;});
-    EINV.rows=(its.data||[]).map(function(x){return {code:x.code||"",name:x.name||"",qty:num(x.quantity),price:num(x.price),notes:x.notes||""};});
+    EINV.rows=(its.data||[]).map(function(x){return {code:x.code||"",name:x.name||"",qty:num(x.quantity),price:num(x.price),notes:x.notes||"",unit:String(x.unit||"piece"),pieces_per_carton:num(x.pieces_per_carton),discount_percent:num(x.discount_percent)};});
     EINV.discount=num(inv.data.discount_percent);
     einvRender();
   }catch(err){
@@ -939,10 +960,14 @@ function einvRender(){
     '<div class="fld"><label>خصم %</label><input id="eiDisc" type="number" min="0" max="100" step="0.01" value="'+num(EINV.discount)+'" oninput="einvSetDiscount(this.value)"></div>'+
     '</div>'+
     '<div id="eiRows">'+EINV.rows.map(function(r,i){
+      var ru=einvRowUnit(r);
       return '<div class="einv-row" data-i="'+i+'">'+
         '<input value="'+esc(r.name)+'" placeholder="الصنف" oninput="einvSet('+i+',\'name\',this.value)">'+
         '<input type="number" min="0" step="1" value="'+num(r.qty)+'" placeholder="كمية" oninput="einvSet('+i+',\'qty\',this.value)">'+
-        '<input type="number" min="0" step="0.01" value="'+num(r.price)+'" placeholder="سعر" oninput="einvSet('+i+',\'price\',this.value)">'+
+        '<input type="number" min="0" step="0.01" value="'+num(r.price)+'" placeholder="سعر القطعة" oninput="einvSet('+i+',\'price\',this.value)">'+
+        '<select onchange="einvSet('+i+',\'unit\',this.value)"><option value="piece"'+(ru!=="carton"?" selected":"")+'>قطعة</option><option value="carton"'+(ru==="carton"?" selected":"")+'>كرتونة</option></select>'+
+        '<input type="number" min="1" step="1" value="'+(num(r.pieces_per_carton)>0?num(r.pieces_per_carton):"")+'" placeholder="قطع/كرتونة" title="عدد القطع في الكرتونة" oninput="einvSet('+i+',\'pieces_per_carton\',this.value)">'+
+        '<input type="number" min="0" max="100" step="0.01" value="'+(num(r.discount_percent)>0?num(r.discount_percent):"")+'" placeholder="خصم%" title="خصم الصنف %" oninput="einvSet('+i+',\'discount_percent\',this.value)">'+
         '<input value="'+esc(r.notes||"")+'" placeholder="ملاحظة" oninput="einvSet('+i+',\'notes\',this.value)">'+
         '<button class="x" onclick="einvDel('+i+')">✕</button></div>';
     }).join("")+'</div>'+
@@ -960,11 +985,14 @@ function einvRender(){
 function einvTotalsRender(){
   var el=document.getElementById("eiTotals"); if(!el) return;
   var t=einvCalc();
-  el.innerHTML='<span>قبل الخصم: <b>'+einvMoney(t.sub)+'</b></span><span>الخصم: <b>'+einvMoney(t.disc)+'</b> ('+t.pct+'%)</span><span>الصافي: <b style="color:var(--brown)">'+einvMoney(t.total)+'</b></span>';
+  el.innerHTML='<span>إجمالي الأصناف: <b>'+einvMoney(t.gross)+'</b></span>'+
+    (t.itemsDisc>0?'<span>خصم الأصناف: <b>'+einvMoney(t.itemsDisc)+'</b></span>':'')+
+    '<span>قبل خصم الفاتورة: <b>'+einvMoney(t.sub)+'</b></span><span>خصم الفاتورة: <b>'+einvMoney(t.disc)+'</b> ('+t.pct+'%)</span><span>الصافي: <b style="color:var(--brown)">'+einvMoney(t.total)+'</b></span>';
 }
 function einvSet(i,field,val){
   if(!EINV.rows[i]) return;
-  if(field==="qty"||field==="price") EINV.rows[i][field]=num(val);
+  if(field==="qty"||field==="price"||field==="pieces_per_carton"||field==="discount_percent") EINV.rows[i][field]=num(val);
+  else if(field==="unit") EINV.rows[i].unit=(String(val)==="carton"?"carton":"piece");
   else EINV.rows[i][field]=val;
   einvTotalsRender();
 }
@@ -975,7 +1003,7 @@ function einvAdd(){
   var code=sel&&sel.value; if(!code) return;
   var p=(EINV.products||[]).filter(function(x){return String(x.code)===String(code);})[0];
   if(!p) return;
-  EINV.rows.push({code:p.code,name:p.name,qty:1,price:num(p.price),notes:""});
+  EINV.rows.push({code:p.code,name:p.name,qty:1,price:num(p.price),notes:"",unit:"piece",pieces_per_carton:num(p.pieces_per_carton),discount_percent:0});
   einvRender();
 }
 async function einvRevision(invoiceId,prevSnap,nextSnap){
@@ -1011,7 +1039,7 @@ async function einvSave(){
   var clientName=(document.getElementById("eiName").value||"").trim();
   var clientPhone=(document.getElementById("eiPhone").value||"").trim();
   msg.textContent="جارٍ الحفظ..."; msg.className="msg";
-  var prevSnap=einvSnapshot(EINV.inv,EINV.origItems.map(function(x){return {code:x.code,name:x.name,quantity:x.quantity,price:x.price,notes:x.notes};}));
+  var prevSnap=einvSnapshot(EINV.inv,EINV.origItems.map(function(x){return {code:x.code,name:x.name,quantity:x.quantity,price:x.price,notes:x.notes,unit:x.unit,pieces_per_carton:x.pieces_per_carton,discount_percent:x.discount_percent};}));
   try{
     var up=await sb.from("invoices").update({
       client_name:clientName,client_phone:clientPhone,
@@ -1023,7 +1051,8 @@ async function einvSave(){
     if(del.error) throw del.error;
     var payload=rows.map(function(r,i){
       var p=(EINV.products||[]).filter(function(x){return String(x.code)===String(r.code);})[0];
-      return {invoice_id:id,product_id:p?p.id:null,code:String(r.code||""),name:String(r.name||""),quantity:num(r.qty),price:num(r.price),line_total:Math.round(num(r.qty)*num(r.price)*100)/100,notes:r.notes||"",sort_order:i};
+      return {invoice_id:id,product_id:p?p.id:null,code:String(r.code||""),name:String(r.name||""),quantity:num(r.qty),price:num(r.price),line_total:einvRowTotal(r),notes:r.notes||"",sort_order:i,
+        discount_percent:einvRowDiscPct(r),unit:einvRowUnit(r),pieces_per_carton:Math.floor(num(r.pieces_per_carton))||null,quantity_pieces:einvRowPieces(r)};
     });
     var ins=await sb.from("invoice_items").insert(payload);
     if(ins.error){
@@ -1031,13 +1060,13 @@ async function einvSave(){
       try{
         if(EINV.origItems.length){
           await sb.from("invoice_items").insert(EINV.origItems.map(function(x){
-            return {invoice_id:id,product_id:x.product_id||null,code:x.code||"",name:x.name||"",quantity:num(x.quantity),price:num(x.price),line_total:num(x.line_total),notes:x.notes||"",sort_order:num(x.sort_order)};
+            return {invoice_id:id,product_id:x.product_id||null,code:x.code||"",name:x.name||"",quantity:num(x.quantity),price:num(x.price),line_total:num(x.line_total),notes:x.notes||"",sort_order:num(x.sort_order),unit:x.unit||"piece",pieces_per_carton:x.pieces_per_carton||null,discount_percent:num(x.discount_percent),quantity_pieces:x.quantity_pieces||null};
           }));
         }
       }catch(rbErr){ console.warn("restore items:",rbErr); }
       throw ins.error;
     }
-    var nextSnap=einvSnapshot({client_name:clientName,client_phone:clientPhone,notes:EINV.inv.notes||"",discount_percent:t.pct,total:t.total},payload.map(function(x){return {code:x.code,name:x.name,quantity:x.quantity,price:x.price,notes:x.notes};}));
+    var nextSnap=einvSnapshot({client_name:clientName,client_phone:clientPhone,notes:EINV.inv.notes||"",discount_percent:t.pct,total:t.total},payload.map(function(x){return {code:x.code,name:x.name,quantity:x.quantity,price:x.price,notes:x.notes,unit:x.unit,pieces_per_carton:x.pieces_per_carton,discount_percent:x.discount_percent};}));
     var rev=await einvRevision(id,prevSnap,nextSnap);
     closeModal();
     toast(rev?"اتحفظ التعديل — وفيه مراجعة محتاجة تتبعت للتحضير.":"اتحفظ التعديل.","ok");
@@ -1100,7 +1129,7 @@ async function openOrder(id){
     var h=await sb.from("orders").select("id,order_number,client_name,client_phone,status,created_at,completed_at,notes").eq("id",id).maybeSingle();
     if(h.error) throw h.error;
     var o=h.data;
-    var it=await sb.from("order_items").select("code,name,quantity,prepared,shortage,prep_note,action,sort_order").eq("order_id",id).order("sort_order",{ascending:true});
+    var it=await sb.from("order_items").select("code,name,quantity,prepared,shortage,prep_note,action,sort_order,unit,quantity_pieces").eq("order_id",id).order("sort_order",{ascending:true});
     if(it.error) throw it.error;
     var items=it.data||[];
     var done=items.filter(function(x){ return x.prepared; }).length;
@@ -1115,7 +1144,8 @@ async function openOrder(id){
       '<div class="muted" style="margin-bottom:8px">اتحضّر '+done+' من '+items.length+' بند</div>'+
       (items.length?'<div class="table-wrap" style="max-height:44vh"><table><thead><tr><th>الكود</th><th>الصنف</th><th class="num">الكمية</th><th>الحالة</th><th>ملاحظة</th></tr></thead><tbody>'+
         items.map(function(x){
-          return '<tr><td class="muted">'+esc(x.code)+'</td><td>'+esc(x.name)+'</td><td class="num">'+qty(x.quantity)+'</td>'+
+          var oC=String(x.unit||"")==="carton";
+          return '<tr><td class="muted">'+esc(x.code)+'</td><td>'+esc(x.name)+'</td><td class="num">'+qty(x.quantity)+(oC?" كرتونة":"")+(oC&&num(x.quantity_pieces)>0?'<div class="muted">'+qty(x.quantity_pieces)+' قطعة</div>':'')+'</td>'+
             '<td>'+(x.prepared?'<span class="pill ok">تم</span>':'<span class="pill wait">لسه</span>')+(x.shortage?' <span class="pill off">نقص</span>':'')+'</td>'+
             '<td class="muted">'+esc(x.prep_note||"—")+'</td></tr>';
         }).join("")+'</tbody></table></div>':'<div class="empty">مفيش بنود.</div>')+
