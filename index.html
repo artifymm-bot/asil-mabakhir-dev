@@ -617,6 +617,9 @@
   .prep-note-readonly{font-size:12px;color:var(--muted-2);overflow-wrap:anywhere;line-height:1.6}
   .order-item-line .prep-note-readonly{grid-column:1/-1;background:#fff;border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-weight:700}
   .order-item-line .prep-note-readonly:empty{display:none}
+  /* اسم العميل هو العنوان عند المحضّر، والملاحظات بلون هادي مختلف عن اسم الصنف */
+  .order-item-line .prep-item-name{color:var(--navy)}
+  .order-item-line .prep-item-notes{background:#fdf8ee;border-color:#eadcbe;color:#8a5a00}
   .revision-note-item{background:#fff7e8;border-color:#efd39b}
   .order-revision-banner{background:#fff2e0;border:1.5px solid #d98c2b;border-radius:11px;padding:11px 13px;margin:10px 0 2px;line-height:1.85}
   .order-revision-title{font-weight:800;color:#8a4d0f;font-size:13.5px}
@@ -4228,7 +4231,7 @@ async function loadOrders(opts){
   try{
     const prepView=isPreparer();
     const r=await supabaseClient.from(prepView?"preparer_orders":"orders")
-      .select(prepView?"id,order_number,notes,status,completed_at,invoice_id,created_at,updated_at,revision_id":"id,order_number,client_id,client_name,client_phone,notes,status,completed_at,invoice_id,created_at,updated_at,revision_id")
+      .select(prepView?"id,order_number,client_name,notes,status,completed_at,invoice_id,created_at,updated_at,revision_id":"id,order_number,client_id,client_name,client_phone,notes,status,completed_at,invoice_id,created_at,updated_at,revision_id")
       .order("created_at",{ascending:false}).limit(200);
     if(r.error) throw r.error;
     const orderRows=r.data||[];
@@ -4412,10 +4415,9 @@ function renderOrders(){
           '<div><div class="prep-item-code">'+escapeHtml(i.code||"—")+'</div>'+(sameName?"":'<div class="prep-item-name">'+escapeHtml(i.name||"—")+'</div>')+'</div>'+
           '<div class="prep-item-qty">× '+escapeHtml(String(i.quantity??1))+'</div>'+
           '<button type="button" class="prep-check '+(checked?"checked":"")+'" aria-label="'+(checked?"تم إخراج الصنف":"لم يتم إخراج الصنف")+'" onclick="toggleOrderItemPrepared(&quot;'+i.id+'&quot;,'+(!checked)+')">'+(checked?"✓":"")+'</button>'+
-          '<div class="prep-note-readonly">'+(noteValue?("📝 "+noteValue):"")+'</div>'+
+          '<div class="prep-note-readonly prep-item-notes">'+(noteValue?("📝 "+noteValue):"")+'</div>'+
           '<div class="prep-item-extra">'+
             '<button type="button" class="prep-short-btn '+(short?"on":"")+'" onclick="toggleOrderItemShortage(&quot;'+i.id+'&quot;,'+(!short)+')">'+(short?"⚠️ متسجل ناقص":"⚠️ ناقص")+'</button>'+
-            '<input class="prep-note-input" type="text" maxlength="200" placeholder="ملاحظة للمدير (اختياري)" value="'+prepNote+'" oninput="queuePrepNote(&quot;'+i.id+'&quot;,this.value)" onblur="savePrepNote(&quot;'+i.id+'&quot;,this.value,true)">'+
           '</div>'+
           '</div>';
       }
@@ -4453,7 +4455,13 @@ function renderOrders(){
         '<button type="button" class="order-action-delete" onclick="deleteOrder(&quot;'+o.id+'&quot;)">حذف</button>';
     }
     const actHtml=activityHtmlFor(o.activity,"🕘 سجل النشاط");
-    return '<div class="order-row" data-order-id="'+escapeHtml(o.id)+'"><div class="order-row-main"><div><div class="order-number">فاتورة '+escapeHtml(o.order_number)+'</div>'+(isPreparerView?"":'<div class="order-client">العميل: '+escapeHtml(o.client_name||"بدون اسم")+'</div>')+'<div class="order-meta">'+(isPreparerView?"":(o.client_phone?"رقم العميل: "+escapeHtml(o.client_phone)+" — ":""))+"الحالة: "+escapeHtml(status)+'</div><div class="order-meta order-meta-date">'+escapeHtml(formatOrderDate(o.created_at))+'</div></div><span class="order-status '+orderStatusClass(o.status)+'">'+escapeHtml(status)+'</span></div>'+revBanner+'<div class="order-items-preview">'+itemsHtml+'</div>'+revSent+actHtml+'<div class="order-actions">'+actions+'</div></div>';
+    /* عند المحضّر: اسم العميل هو العنوان بدل رقم الفاتورة. لو الاسم فاضي
+       بنكتب بديل واضح مع رقم الفاتورة عشان الطلب يفضل معروف. */
+    const clientLabel=String(o.client_name||"").trim();
+    const headTitle=isPreparerView
+      ? (clientLabel || ("بدون اسم عميل — فاتورة "+String(o.order_number||"")))
+      : ("فاتورة "+String(o.order_number||""));
+    return '<div class="order-row" data-order-id="'+escapeHtml(o.id)+'"><div class="order-row-main"><div><div class="order-number">'+escapeHtml(headTitle)+'</div>'+(isPreparerView?"":'<div class="order-client">العميل: '+escapeHtml(o.client_name||"بدون اسم")+'</div>')+'<div class="order-meta">'+(isPreparerView?"":(o.client_phone?"رقم العميل: "+escapeHtml(o.client_phone)+" — ":""))+"الحالة: "+escapeHtml(status)+'</div><div class="order-meta order-meta-date">'+escapeHtml(formatOrderDate(o.created_at))+'</div></div><span class="order-status '+orderStatusClass(o.status)+'">'+escapeHtml(status)+'</span></div>'+revBanner+'<div class="order-items-preview">'+itemsHtml+'</div>'+revSent+actHtml+'<div class="order-actions">'+actions+'</div></div>';
   }).join("")).join("");
   list.innerHTML=(unackedCount?'<div class="prep-rev-summary">⚠️ فيه تعديل على '+unackedCount+' فاتورة — راجعها تحت قبل ما تخلّص التحضير</div>':'')+rowsHtml;
 }
