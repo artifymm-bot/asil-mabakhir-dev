@@ -627,6 +627,7 @@ async function loadProducts(){
           '<div class="prod-line"><span>الكود</span><input class="prod-code-input" value="'+esc(p.code)+'" placeholder="كود الصنف" title="تقدر تعدّل الكود — الفواتير القديمة بتفضل زي ما هي"></div>'+
           '<input class="prod-name" value="'+esc(p.name)+'" placeholder="اسم الصنف">'+
           '<div class="prod-line"><span>السعر</span><input class="prod-price" type="number" min="0" step="0.01" value="'+Number(p.price||0)+'"></div>'+
+          '<div class="prod-line"><span>القطع في الكرتونة</span><input class="prod-ppc" type="number" min="1" step="1" value="'+(p&&num(p.pieces_per_carton)>0?esc(p.pieces_per_carton):"")+'" placeholder="مثال: 12"></div>'+
           '<select class="prod-cat">'+catOptions(p.category_id)+'</select>'+
           '<div class="prod-actions">'+
             '<button class="btn sm primary" onclick="saveCard(\''+esc(p.id)+'\')">حفظ</button>'+
@@ -648,14 +649,17 @@ async function saveCard(id){
   var code=codeEl?(codeEl.value||"").trim():"";
   var name=(el.querySelector(".prod-name").value||"").trim();
   var price=Number(el.querySelector(".prod-price").value);
+  var ppcRaw=String((el.querySelector(".prod-ppc")||{}).value||"").trim();
+  var ppc=ppcRaw===""?null:Math.floor(Number(ppcRaw));
   var cat=el.querySelector(".prod-cat").value||null;
   var msg=document.getElementById("cm-"+id);
   if(!code){ msg.textContent="اكتب كود الصنف."; msg.className="msg err"; return; }
   if(!name){ msg.textContent="اكتب اسم الصنف."; msg.className="msg err"; return; }
   if(!isFinite(price)||price<0){ msg.textContent="السعر مش صحيح."; msg.className="msg err"; return; }
+  if(ppcRaw!==""&&(!isFinite(ppc)||ppc<1)){ msg.textContent="عدد القطع لازم يكون ١ أو أكبر."; msg.className="msg err"; return; }
   var cur=productById(id);
   var oldCode=cur?String(cur.code||""):"";
-  var upd={name:name,price:price,category_id:cat};
+  var upd={name:name,price:price,category_id:cat,pieces_per_carton:ppc};
   if(code!==oldCode){
     msg.textContent="جارٍ التحقق من الكود..."; msg.className="msg";
     var dup=await sb.from("products").select("id,code").eq("code",code).limit(1);
